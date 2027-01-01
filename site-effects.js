@@ -7,6 +7,7 @@
      those elements are tagged, and each holiday recolours the tags:
        Black History Month  yellow -> red, blue -> green
        Pride Month          yellow text -> rainbow, other yellow -> red
+       4th of July          yellow -> red (white inside blue cards), blue -> royal blue
        Halloween            yellow -> orange, glow on the JAE LAURENT title only
        Christmas            yellow -> red, blue -> white, white text -> green
    - Homepage hero (index.html): turkey (Thanksgiving), bunny (Easter) or garland (Christmas) along the bottom. */
@@ -17,7 +18,7 @@
 
   var BANNERS = '.top-bar, .compact-topbar, .header-hero';
   var TITLES = '.top-bar-title, .compact-topbar-title, .header-hero .title-text, .header-hero .word-jae';
-  var RECOLOR_HOLIDAYS = ['blackHistoryMonth', 'prideMonth', 'halloween', 'christmas'];
+  var RECOLOR_HOLIDAYS = ['blackHistoryMonth', 'prideMonth', 'fourthOfJuly', 'halloween', 'christmas'];
   var CLICK_BURST_HOLIDAYS = ['newYears', 'fourthOfJuly'];
 
   /* Falling/floating particles. Each holiday picks its shapes, colours and motion. */
@@ -69,7 +70,7 @@
 
     /* Black History Month: yellow -> red, blue -> green (same brightness) */
     on('blackHistoryMonth', '[data-fx-yt]', 'color:' + RED + '!important'),
-    on('blackHistoryMonth', '[data-fx-yb]', 'background-color:' + RED + '!important'),
+    on('blackHistoryMonth', '[data-fx-yb]', 'background-color:rgba(224,36,47,var(--fx-yb-a,1))!important'),
     on('blackHistoryMonth', '[data-fx-ybd]', 'border-color:' + RED + '!important'),
     on('blackHistoryMonth', '[data-fx-bt]', 'color:var(--fx-bt-g)!important'),
     on('blackHistoryMonth', '[data-fx-bb]', 'background-color:var(--fx-bb-g)!important'),
@@ -78,21 +79,31 @@
     /* Pride: yellow text -> rainbow, other yellow -> red */
     on('prideMonth', ':is([data-fx-yt]:not([data-fx-hasbg]), ' + TITLES + ')', 'background-image:' + RAINBOW + '!important;-webkit-background-clip:text!important;background-clip:text!important;color:transparent!important;-webkit-text-fill-color:transparent!important'),
     on('prideMonth', '[data-fx-yt][data-fx-hasbg]', 'color:#e40303!important'),
-    on('prideMonth', '[data-fx-yb]', 'background-color:#e40303!important'),
+    on('prideMonth', '[data-fx-yt] :not([data-fx-yt])', '-webkit-text-fill-color:currentcolor'),
+    on('prideMonth', '[data-fx-yb]', 'background-color:rgba(228,3,3,var(--fx-yb-a,1))!important'),
     on('prideMonth', '[data-fx-ybd]', 'border-color:#e40303!important'),
+
+    /* 4th of July: yellow -> red, yellow inside blue cards -> white, blue -> royal blue */
+    on('fourthOfJuly', '[data-fx-yt]', 'color:#d62828!important'),
+    on('fourthOfJuly', ':is([data-fx-bb] [data-fx-yt], [data-fx-bb][data-fx-yt])', 'color:#ffffff!important'),
+    on('fourthOfJuly', '[data-fx-yb]', 'background-color:rgba(214,40,40,var(--fx-yb-a,1))!important'),
+    on('fourthOfJuly', '[data-fx-ybd]', 'border-color:#d62828!important'),
+    on('fourthOfJuly', '[data-fx-bt]', 'color:#4169e1!important'),
+    on('fourthOfJuly', '[data-fx-bb]', 'background-color:rgba(65,105,225,var(--fx-bb-a,1))!important'),
+    on('fourthOfJuly', '[data-fx-bbd]', 'border-color:#4169e1!important'),
 
     /* Halloween: yellow -> orange, glow on the title only */
     on('halloween', '[data-fx-yt]', 'color:' + ORANGE + '!important'),
-    on('halloween', '[data-fx-yb]', 'background-color:' + ORANGE + '!important'),
+    on('halloween', '[data-fx-yb]', 'background-color:rgba(255,122,0,var(--fx-yb-a,1))!important'),
     on('halloween', '[data-fx-ybd]', 'border-color:' + ORANGE + '!important'),
     on('halloween', ':is(' + TITLES + ')', 'text-shadow:0 0 12px rgba(255,120,0,.85),0 0 28px rgba(255,80,0,.5)'),
 
     /* Christmas: yellow -> red, blue -> white, white text -> green, glow on the title only */
     on('christmas', '[data-fx-yt]', 'color:' + XMAS_RED + '!important'),
-    on('christmas', '[data-fx-yb]', 'background-color:' + XMAS_RED + '!important'),
+    on('christmas', '[data-fx-yb]', 'background-color:rgba(212,42,42,var(--fx-yb-a,1))!important'),
     on('christmas', '[data-fx-ybd]', 'border-color:' + XMAS_RED + '!important'),
     on('christmas', '[data-fx-bt]', 'color:#ffffff!important'),
-    on('christmas', '[data-fx-bb]', 'background-color:#ffffff!important'),
+    on('christmas', '[data-fx-bb]', 'background-color:rgba(255,255,255,var(--fx-bb-a,1))!important'),
     on('christmas', '[data-fx-bbd]', 'border-color:#ffffff!important'),
     on('christmas', '[data-fx-wt]', 'color:' + XMAS_GREEN + '!important'),
     on('christmas', ':is(' + TITLES + ')', 'text-shadow:0 0 10px rgba(255,255,255,.7),0 0 22px rgba(255,255,255,.35)'),
@@ -242,49 +253,67 @@
     return null;
   }
 
-  function tag(el) {
-    scanned.add(el);
+  // Read an element's original colours (called while the holiday recolouring is switched off).
+  function readColors(el) {
     var style = getComputedStyle(el);
-    var text = parseColor(style.color);
     var bg = parseColor(style.backgroundColor);
-    var border = borderColor(style);
-    // Read everything first: computed styles are live, and tagging changes them.
-    var hasBg = (bg && bg.a > 0.05) || style.backgroundImage !== 'none';
-    var d = el.dataset;
+    return {
+      el: el,
+      text: parseColor(style.color),
+      bg: bg,
+      border: borderColor(style),
+      hasBg: (bg && bg.a > 0.05) || style.backgroundImage !== 'none'
+    };
+  }
 
-    if (isYellow(text)) {
+  function tag(info) {
+    var el = info.el, d = el.dataset;
+    if (isYellow(info.text)) {
       d.fxYt = '';
-      if (hasBg) d.fxHasbg = '';
-    } else if (isBlue(text)) {
+      if (info.hasBg) d.fxHasbg = '';
+    } else if (isBlue(info.text)) {
       d.fxBt = '';
-      el.style.setProperty('--fx-bt-g', toGreen(text));
-    } else if (isWhite(text)) {
+      el.style.setProperty('--fx-bt-g', toGreen(info.text));
+    } else if (isWhite(info.text)) {
       d.fxWt = '';
     }
-    if (isYellow(bg)) {
+    if (isYellow(info.bg)) {
       d.fxYb = '';
-    } else if (isBlue(bg)) {
+      el.style.setProperty('--fx-yb-a', info.bg.a);
+    } else if (isBlue(info.bg)) {
       d.fxBb = '';
-      el.style.setProperty('--fx-bb-g', toGreen(bg));
+      el.style.setProperty('--fx-bb-g', toGreen(info.bg));
+      el.style.setProperty('--fx-bb-a', info.bg.a);
     }
-    if (isYellow(border)) {
+    if (isYellow(info.border)) {
       d.fxYbd = '';
-    } else if (isBlue(border)) {
+    } else if (isBlue(info.border)) {
       d.fxBbd = '';
-      el.style.setProperty('--fx-bbd-g', toGreen(border));
+      el.style.setProperty('--fx-bbd-g', toGreen(info.border));
     }
   }
 
   function scan() {
     scanTimer = null;
     if (!anyOn(RECOLOR_HOLIDAYS)) return;
+    var pending = [];
     var all = document.body.getElementsByTagName('*');
     for (var i = 0; i < all.length; i++) {
       var el = all[i];
       if (scanned.has(el)) continue;
-      if (el.closest('.fx-layer, .fx-hero, script, style, svg')) { scanned.add(el); continue; }
-      tag(el);
+      scanned.add(el);
+      if (!el.closest('.fx-layer, .fx-hero, script, style, svg')) pending.push(el);
     }
+    if (!pending.length) return;
+
+    // Switch recolouring off while reading, so children see their original (inherited) colours,
+    // not colours a holiday already applied to their parent.
+    var root = document.documentElement;
+    var activeRecolor = RECOLOR_HOLIDAYS.filter(function (key) { return root.classList.contains('fx-' + key); });
+    activeRecolor.forEach(function (key) { root.classList.remove('fx-' + key); });
+    var infos = pending.map(readColors);
+    activeRecolor.forEach(function (key) { root.classList.add('fx-' + key); });
+    infos.forEach(tag);
   }
 
   function scheduleScan() {
