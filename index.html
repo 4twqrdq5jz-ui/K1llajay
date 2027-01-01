@@ -68,6 +68,14 @@ body.menu-open .menu-btn{display:none !important}
 .card p{color:#ffe600;opacity:0.95;margin:0}
 .card a{color:#ffe600;text-decoration:none}
 .card a:hover{text-decoration:none}
+.home-events{display:flex;flex-direction:column;gap:10px;flex:1;min-height:0;overflow:auto;scrollbar-width:none}
+.home-events::-webkit-scrollbar{display:none}
+.home-event{padding:10px 12px;border-radius:10px;background:rgba(255,230,0,0.05);border-left:4px solid #90E0EF}
+.home-event.type-collaboration{border-left-color:#C7B3E5}
+.home-event.type-release{border-left-color:#F38181}
+.home-event-date{font-size:11px;letter-spacing:1px;opacity:0.7;margin-bottom:4px}
+.home-event-title{font-size:15px;line-height:1.3;overflow-wrap:anywhere}
+.home-events-all{align-self:flex-start;font-size:12px;padding:6px 12px;border:1px solid rgba(255,230,0,0.4);border-radius:999px}
 .links-section{display:block;margin-top:6px}
 .links-title{font-size:20px;margin-bottom:10px;color:#ffe600;opacity:0.98;font-weight:700}
 .links-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -172,9 +180,10 @@ body.menu-open .menu-btn{display:none !important}
 </header>
 
 <section class="grid-section">
-  <div class="card square-card">
-    <h2><span class="alt-font">SCHEDULED LIVES</span></h2>
-    <p>None Available</p>
+  <div class="card square-card events-card">
+    <h2><span class="alt-font">UPCOMING EVENTS</span></h2>
+    <div class="home-events" id="homeEvents"><p>Loading events…</p></div>
+    <a class="home-events-all" href="https://k1llajay.com/extras/events">All events →</a>
   </div>
   <div class="tile"></div>
   <div class="card">
@@ -288,23 +297,11 @@ body.menu-open .menu-btn{display:none !important}
     function renderHomepage(data) {
       const releaseName = document.querySelector('.release-name');
       const listenLink = document.querySelector('.cta .listen');
-      const scheduledCard = document.querySelector('.grid-section .square-card');
       const linkSections = document.querySelectorAll('.links-section');
       const tiles = document.querySelectorAll('.grid-section .tile');
 
       if (releaseName && data.releaseTitle) releaseName.textContent = data.releaseTitle;
       if (listenLink && data.releaseLink) listenLink.href = data.releaseLink;
-
-      if (scheduledCard && Array.isArray(data.scheduledDates)) {
-        const paragraph = scheduledCard.querySelector('p');
-        const dates = data.scheduledDates.map((value) => {
-          const date = new Date(`${value}T12:00:00`);
-          return Number.isNaN(date.getTime())
-            ? value
-            : date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
-        });
-        if (paragraph) paragraph.textContent = dates.length ? dates.join(' · ') : 'None Available';
-      }
 
       [data.streamLinks, data.socialLinks, data.contactLinks].forEach((items, sectionIndex) => {
         const grid = linkSections[sectionIndex] && linkSections[sectionIndex].querySelector('.links-grid');
@@ -332,6 +329,47 @@ body.menu-open .menu-btn{display:none !important}
       if (images.tileOne && tiles[0]) tiles[0].style.backgroundImage = `url("${images.tileOne}")`;
       if (images.tileTwo && tiles[1]) tiles[1].style.backgroundImage = `url("${images.tileTwo}")`;
     }
+
+    // Upcoming events card: same data as the events page, next 4 from today on.
+    const EVENTS_SHOWN = 4;
+    function renderEvents(data) {
+      const box = document.getElementById('homeEvents');
+      if (!box) return;
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const toDate = (v) => { const [y, m, d] = String(v || '').split('-').map(Number); return (y && m && d) ? new Date(y, m - 1, d) : null; };
+      const seen = new Set();
+      const upcoming = Object.values(data || {})
+        .map((e) => ({ e, d: e && toDate(e.date) }))
+        .filter(({ d }) => d && d >= today)
+        .sort((a, b) => a.d - b.d)
+        .filter(({ e }) => { const k = String(e.title || '').toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; })
+        .slice(0, EVENTS_SHOWN);
+      box.replaceChildren();
+      if (!upcoming.length) {
+        const p = document.createElement('p');
+        p.textContent = 'No upcoming events';
+        box.appendChild(p);
+        return;
+      }
+      upcoming.forEach(({ e, d }) => {
+        const type = String(e.type || '').toLowerCase();
+        const item = document.createElement('div');
+        item.className = 'home-event type-' + (type === 'collaboration' || type === 'release' ? type : 'other');
+        const date = document.createElement('div');
+        date.className = 'home-event-date';
+        date.textContent = d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+        const title = document.createElement('div');
+        title.className = 'home-event-title';
+        title.textContent = e.title || 'Event';
+        item.append(date, title);
+        box.appendChild(item);
+      });
+    }
+
+    firebase.database().ref('events').on('value', (snapshot) => renderEvents(snapshot.val()), (error) => {
+      console.error('Could not load events:', error);
+      renderEvents(null);
+    });
 
     firebase.database().ref('homepage').on('value', (snapshot) => {
       const data = snapshot.val();

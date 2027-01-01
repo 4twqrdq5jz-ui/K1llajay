@@ -559,24 +559,6 @@
         <section class="editor-section">
           <div class="section-heading">
             <span class="index">02</span>
-            <h2>Featured blocks</h2>
-          </div>
-          <div class="date-stack">
-            <div class="form-group full">
-              <label>Scheduled lives</label>
-              <div id="scheduledLivesList" class="chip-list" aria-live="polite"></div>
-              <div class="date-row">
-                <input id="scheduledDateInput" type="date" />
-                <input id="scheduledTimeInput" type="time" />
-                <button type="button" class="primary-btn small-btn" id="addDateBtn">Add date</button>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section class="editor-section">
-          <div class="section-heading">
-            <span class="index">03</span>
             <h2>Links</h2>
           </div>
           <div class="link-stack">
@@ -602,7 +584,7 @@
 
         <section class="editor-section">
           <div class="section-heading">
-            <span class="index">04</span>
+            <span class="index">03</span>
             <h2>Images</h2>
           </div>
           <div class="image-manager-grid">
@@ -672,7 +654,6 @@
     const defaultValues = {
       releaseTitle: 'ANY MEANS POSSIBLE',
       releaseLink: 'https://moosyc.com/jae-laurent/any-means-possible',
-      scheduledDates: [],
       streamLinks: [
         { label: 'Spotify', url: 'https://open.spotify.com/artist/7FECUKRSQSao4tari6oa3J?si=vpxOYs9aTPWH8xRuw_nSkA' },
         { label: 'Apple Music', url: 'https://music.apple.com/us/artist/yae-yadir/1722020367/' },
@@ -693,7 +674,6 @@
     };
 
     const pageState = {
-      scheduledDates: [...(defaultValues.scheduledDates || [])],
       streamLinks: [...(defaultValues.streamLinks || [])],
       socialLinks: [...(defaultValues.socialLinks || [])],
       contactLinks: [...(defaultValues.contactLinks || [])],
@@ -703,53 +683,6 @@
         tileTwo: null
       }
     };
-
-    const scheduledList = document.getElementById('scheduledLivesList');
-    const dateInput = document.getElementById('scheduledDateInput');
-    const addDateBtn = document.getElementById('addDateBtn');
-
-    function formatDate(dateValue) {
-      if (!dateValue) return 'None Available';
-      const date = new Date(dateValue + 'T12:00:00');
-      if (Number.isNaN(date.getTime())) return dateValue;
-      return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
-    }
-
-    function renderDates() {
-      scheduledList.innerHTML = '';
-      if (!pageState.scheduledDates.length) {
-        const empty = document.createElement('div');
-        empty.className = 'chip empty';
-        empty.textContent = 'None Available';
-        scheduledList.appendChild(empty);
-        return;
-      }
-
-      pageState.scheduledDates.forEach((dateValue, index) => {
-        const chip = document.createElement('div');
-        chip.className = 'chip';
-        const label = document.createElement('span');
-        label.textContent = formatDate(dateValue);
-        const remove = document.createElement('button');
-        remove.type = 'button';
-        remove.className = 'chip-remove';
-        remove.textContent = '×';
-        remove.setAttribute('aria-label', 'Remove date');
-        remove.addEventListener('click', () => {
-          pageState.scheduledDates.splice(index, 1);
-          renderDates();
-        });
-        chip.append(label, remove);
-        scheduledList.appendChild(chip);
-      });
-    }
-
-    addDateBtn.addEventListener('click', function () {
-      if (!dateInput.value) return;
-      pageState.scheduledDates.push(dateInput.value);
-      dateInput.value = '';
-      renderDates();
-    });
 
     function renderLinkGroup(groupName, containerId) {
       const container = document.getElementById(containerId);
@@ -942,7 +875,6 @@
       const payload = {
         releaseTitle: document.getElementById('releaseTitle').value,
         releaseLink: document.getElementById('releaseLink').value,
-        scheduledDates: pageState.scheduledDates,
         streamLinks: pageState.streamLinks,
         socialLinks: pageState.socialLinks,
         contactLinks: pageState.contactLinks,
@@ -963,12 +895,10 @@
     function hydrateDefaults() {
       document.getElementById('releaseTitle').value = defaultValues.releaseTitle;
       document.getElementById('releaseLink').value = defaultValues.releaseLink;
-      pageState.scheduledDates = [...defaultValues.scheduledDates];
       pageState.streamLinks = JSON.parse(JSON.stringify(defaultValues.streamLinks));
       pageState.socialLinks = JSON.parse(JSON.stringify(defaultValues.socialLinks));
       pageState.contactLinks = JSON.parse(JSON.stringify(defaultValues.contactLinks));
       pageState.imageData = { heroBackground: null, tileOne: null, tileTwo: null };
-      renderDates();
       renderLinkGroup('streamLinks', 'streamLinksList');
       renderLinkGroup('socialLinks', 'socialLinksList');
       renderLinkGroup('contactLinks', 'contactLinksList');
@@ -981,12 +911,10 @@
       document.getElementById('releaseTitle').value = savedState.releaseTitle || defaultValues.releaseTitle;
       document.getElementById('releaseLink').value = savedState.releaseLink || defaultValues.releaseLink;
       // Firebase drops empty arrays, so a missing list means it was cleared, not unset.
-      pageState.scheduledDates = Array.isArray(savedState.scheduledDates) ? savedState.scheduledDates : [];
       pageState.streamLinks = Array.isArray(savedState.streamLinks) ? savedState.streamLinks : [];
       pageState.socialLinks = Array.isArray(savedState.socialLinks) ? savedState.socialLinks : [];
       pageState.contactLinks = Array.isArray(savedState.contactLinks) ? savedState.contactLinks : JSON.parse(JSON.stringify(defaultValues.contactLinks));
       pageState.imageData = savedState.imageData || { heroBackground: null, tileOne: null, tileTwo: null };
-      renderDates();
       renderLinkGroup('streamLinks', 'streamLinksList');
       renderLinkGroup('socialLinks', 'socialLinksList');
       renderLinkGroup('contactLinks', 'contactLinksList');
