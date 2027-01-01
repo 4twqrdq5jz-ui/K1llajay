@@ -412,6 +412,8 @@
       border-radius: 4px;
     }
     .section-header button:hover { background: #444; }
+    .section-header .delete-all-btn { border-color: #884444; }
+    .section-header .delete-all-btn:hover { background: #662222; }
     .entry {
       background: #111;
       border: 1px solid #333;
@@ -709,6 +711,7 @@
           <div class="section-header">
             <div class="section-title">TRACKS</div>
             <button onclick="toggleShowAll()">${showAll ? 'Hide All' : 'Show All'}</button>
+            <button onclick="deleteAllTracks()" class="delete-all-btn">Delete All</button>
           </div>
         `;
         
@@ -824,6 +827,14 @@
         tracksRef.child(keys[editingTrack]).remove().then(resetTrackForm);
       }
     }
+
+    // Removes every track. The album itself (title, cover) is kept.
+    window.deleteAllTracks = () => {
+      if (!tracks.length) return;
+      if (!confirm(`Delete all ${tracks.length} tracks? This cannot be undone.`)) return;
+      tracksRef.remove().then(resetTrackForm)
+        .catch(error => alert(`Could not delete tracks: ${error.message}`));
+    };
 
     window.editTrack = i => {
       const e = tracks[i];
