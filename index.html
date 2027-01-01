@@ -29,7 +29,6 @@ a:hover, a:focus{text-decoration:none}
 .hero-bg{position:absolute;inset:0;overflow:hidden;z-index:0;--img:none;--mb-angle:-20deg;transition:opacity .3s ease}
 .hero-blur{position:absolute;inset:-40%;transform:rotate(var(--mb-angle));filter:url(#motion-blur);pointer-events:none}
 .hero-img{position:absolute;inset:0;background:var(--img) center/cover no-repeat;transform:rotate(calc(var(--mb-angle) * -1))}
-.hero-overlay{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,0.35),rgba(0,0,0,0.7));z-index:1;transition:opacity .3s ease}
 .container{position:relative;z-index:2;width:100%;max-width:1200px;margin:0 auto;padding:32px 24px;display:flex;align-items:center;justify-content:center;gap:24px;transition:opacity .3s ease}
 .brand{flex:1;display:flex;flex-direction:column;align-items:center;position:relative;min-width:0}
 .brand .title{font-size:96px;line-height:1;color:#ffe600;letter-spacing:6px;text-align:center;display:inline-flex;flex-direction:column;align-items:center;gap:0;overflow:visible}
@@ -130,7 +129,6 @@ body.menu-open .menu-btn{display:none !important}
     </filter>
   </svg>
   <div class="hero-bg"><div class="hero-blur"><div class="hero-img"></div></div></div>
-  <div class="hero-overlay"></div>
   <button class="menu-btn" aria-label="Open menu">
     <span></span>
     <span></span>
