@@ -166,6 +166,14 @@
     'html.fx-christmas .fx-banner-bar{height:58px;padding-top:18px}',
     'html.fx-christmas .fx-banner-spacer{height:58px}',
     '@media (max-width: 640px){.fx-banner{padding:0 16px;letter-spacing:1.5px}.fx-banner-hero{padding-left:72px}}',
+    /* Text too long for the screen: it scrolls in from the right edge and out to the left, inside a strip
+       that stops short of the homepage menu button. Reduced-motion users get wrapped text instead. */
+    '.fx-banner-track{flex:1 1 auto;min-width:0;overflow:hidden;display:flex;justify-content:center}',
+    '.fx-banner.fx-banner-marquee{padding-right:0;white-space:nowrap}',
+    '.fx-banner-marquee .fx-banner-track{justify-content:flex-start}',
+    '.fx-banner-marquee .fx-banner-track > span{flex-shrink:0;white-space:nowrap;will-change:transform;animation:fx-marquee var(--fx-mq-time, 12s) linear infinite}',
+    '@keyframes fx-marquee{from{transform:translateX(var(--fx-mq-from, 100%))}to{transform:translateX(var(--fx-mq-to, -100%))}}',
+    '.fx-banner.fx-banner-wrap{white-space:normal;line-height:1.25;letter-spacing:1px}',
     /* Holidays that don't recolour the site get their own banner colours */
     'html.fx-newYears .fx-banner{background:#0b0b0b!important;color:#f5c542!important;border-color:#c0c0c0!important}',
     'html.fx-easter .fx-banner{background:#e3d0fa!important;color:#6b3fa0!important;border-color:#f9c6d3!important}',
@@ -660,7 +668,10 @@
     // Words in their own span (no background) so Pride can give them rainbow text.
     var words = document.createElement('span');
     words.textContent = both ? '✦ Happy Birthday Jae Laurent · Happy Easter ✦' : bannerText(key);
-    banner.appendChild(words);
+    var track = document.createElement('div');
+    track.className = 'fx-banner-track';
+    track.appendChild(words);
+    banner.appendChild(track);
     if (both) banner.classList.add('fx-banner-long');
 
     var hero = document.querySelector('.header-hero');
@@ -677,9 +688,31 @@
       document.body.insertBefore(spacer, document.body.firstChild);
       placeBarBanner();
     }
+    fitBanner();
   }
 
-  window.addEventListener('resize', placeBarBanner);
+  // Scroll the banner text when it doesn't fit on one line (mostly phones).
+  function fitBanner() {
+    var banner = document.querySelector('.fx-banner');
+    var track = banner && banner.querySelector('.fx-banner-track');
+    var words = track && track.firstChild;
+    if (!words) return;
+    banner.classList.remove('fx-banner-marquee', 'fx-banner-wrap');
+    words.style.whiteSpace = 'nowrap';
+    var need = words.scrollWidth;
+    words.style.whiteSpace = '';
+    if (need <= track.clientWidth + 1) return;
+    if (reduceMotion) { banner.classList.add('fx-banner-wrap'); return; }
+    banner.classList.add('fx-banner-marquee');
+    var room = track.clientWidth; // wider now: the strip runs to the right edge
+    banner.style.setProperty('--fx-mq-from', room + 'px');
+    banner.style.setProperty('--fx-mq-to', -need + 'px');
+    banner.style.setProperty('--fx-mq-time', ((room + need) / 55).toFixed(1) + 's'); // about 55px a second
+  }
+
+  window.addEventListener('resize', function () { placeBarBanner(); fitBanner(); });
+  // The banner font can finish loading after the first measurement and change the text's width
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitBanner);
 
   /* ---------- Apply settings ---------- */
 
