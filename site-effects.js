@@ -691,7 +691,9 @@
     fitBanner();
   }
 
-  // Scroll the banner text when it doesn't fit on one line (mostly phones).
+  // Scroll the banner text when it doesn't fit on one line, and always on the homepage on phones
+  // (the homepage's mobile layout, 900px and below). Reduced-motion users never get the scroll.
+  var homeMobile = window.matchMedia ? window.matchMedia('(max-width: 900px)') : null;
   function fitBanner() {
     var banner = document.querySelector('.fx-banner');
     var track = banner && banner.querySelector('.fx-banner-track');
@@ -701,7 +703,9 @@
     words.style.whiteSpace = 'nowrap';
     var need = words.scrollWidth;
     words.style.whiteSpace = '';
-    if (need <= track.clientWidth + 1) return;
+    var fits = need <= track.clientWidth + 1;
+    var always = banner.classList.contains('fx-banner-hero') && homeMobile && homeMobile.matches;
+    if (fits && (!always || reduceMotion)) return;
     if (reduceMotion) { banner.classList.add('fx-banner-wrap'); return; }
     banner.classList.add('fx-banner-marquee');
     var room = track.clientWidth; // wider now: the strip runs to the right edge
