@@ -94,10 +94,15 @@
         <span class="dashboard-section-index">03</span>
         <h2 id="holidays-title">Holiday effects</h2>
       </div>
+      <label class="holiday-toggle holiday-auto"><input type="checkbox" id="holidayAuto" /><span><strong>Automatic schedule</strong><small>Each holiday turns itself on and off on the dates below. Ticking a holiday by hand turns the schedule off.</small></span></label>
+      <ul class="holiday-schedule" id="holidaySchedule"></ul>
       <div class="holiday-grid" id="holidayGrid">
         <label class="holiday-toggle"><input type="checkbox" data-holiday="newYears" /><span><strong>New Year's</strong><small>Gold confetti and fireworks</small></span></label>
+        <label class="holiday-toggle"><input type="checkbox" data-holiday="valentinesDay" /><span><strong>Valentine's Day</strong><small>Pink cards, red glow, falling hearts and chocolates</small></span></label>
         <label class="holiday-toggle"><input type="checkbox" data-holiday="blackHistoryMonth" /><span><strong>Black History Month</strong><small>Red, black, and green banner stripe</small></span></label>
-        <label class="holiday-toggle"><input type="checkbox" data-holiday="easter" /><span><strong>Easter</strong><small>Falling pastel eggs</small></span></label>
+        <label class="holiday-toggle"><input type="checkbox" data-holiday="stPatricksDay" /><span><strong>St. Patrick's Day</strong><small>Green colors and falling four-leaf clovers</small></span></label>
+        <label class="holiday-toggle"><input type="checkbox" data-holiday="easter" /><span><strong>Easter</strong><small>Falling pastel eggs and a hopping bunny</small></span></label>
+        <label class="holiday-toggle"><input type="checkbox" data-holiday="birthday" /><span><strong>Birthday (April 21)</strong><small>Party hat on the J and a birthday banner</small></span></label>
         <label class="holiday-toggle"><input type="checkbox" data-holiday="prideMonth" /><span><strong>Pride Month</strong><small>Rainbow banner stripe and title</small></span></label>
         <label class="holiday-toggle"><input type="checkbox" data-holiday="fourthOfJuly" /><span><strong>4th of July</strong><small>Red, white, and blue fireworks</small></span></label>
         <label class="holiday-toggle"><input type="checkbox" data-holiday="halloween" /><span><strong>Halloween</strong><small>Floating bats and orange glow</small></span></label>
@@ -110,6 +115,8 @@
     <footer class="dashboard-footer">Jefferson Entertainment LLC · Editor workspace</footer>
   </main>
 
+  <script>window.SITE_EFFECTS_SCHEDULE_ONLY = true;</script>
+  <script src="../site-effects.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
   <script>
@@ -126,37 +133,111 @@
     const holidaysRef = firebase.database().ref('homepage/holidays');
     const holidayStatus = document.getElementById('holidayStatus');
     const holidayInputs = document.querySelectorAll('#holidayGrid input[data-holiday]');
+    const autoInput = document.getElementById('holidayAuto');
+    const schedule = window.SiteHolidaySchedule;
+    const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    let saved = {};
+
+    const holidayName = key => {
+      const input = document.querySelector(`#holidayGrid input[data-holiday="${key}"]`);
+      return input ? input.closest('label').querySelector('strong').textContent : key;
+    };
+    const dayLabel = n => `${MONTHS[Math.floor(n / 100) - 1]} ${n % 100}`;
+
+    // The schedule itself lives in site-effects.js, so the editor and the site always agree.
+    // Easter moves every year: show the next one (this year's, or next year's once it has passed).
+    const now = new Date();
+    let easter = schedule.easterWindow(now.getFullYear());
+    if (now > new Date(easter[1].getFullYear(), easter[1].getMonth(), easter[1].getDate(), 23, 59)) {
+      easter = schedule.easterWindow(now.getFullYear() + 1);
+    }
+    const dateNum = d => (d.getMonth() + 1) * 100 + d.getDate();
+    const rows = schedule.list.map(([key, from, to]) => [key, `${dayLabel(from)} – ${to === 229 ? 'Feb 28/29' : dayLabel(to)}`]);
+    const afterIndex = schedule.list.findIndex(([key]) => key === 'stPatricksDay');
+    rows.splice(afterIndex + 1, 0, ['easter', `${dayLabel(dateNum(easter[0]))} – ${dayLabel(dateNum(easter[1]))}, ${easter[0].getFullYear()}`]);
+    document.getElementById('holidaySchedule').replaceChildren(...rows.map(([key, dates]) => {
+      const li = document.createElement('li');
+      li.dataset.holiday = key;
+      li.innerHTML = `<span></span><span></span>`;
+      li.children[0].textContent = holidayName(key);
+      li.children[1].textContent = dates;
+      return li;
+    }));
+
+    function renderHolidays() {
+      const auto = saved.auto !== false;
+      const today = schedule.today(new Date());
+      const isToday = key => today.includes(key);
+      autoInput.checked = auto;
+      holidayInputs.forEach(input => {
+        input.checked = auto ? isToday(input.dataset.holiday) : Boolean(saved[input.dataset.holiday]);
+      });
+      document.querySelectorAll('#holidaySchedule li').forEach(li => {
+        li.classList.toggle('is-today', auto && isToday(li.dataset.holiday));
+      });
+      if (!holidayStatus.dataset.busy) {
+        holidayStatus.textContent = auto
+          ? (today.length ? `On schedule — ${today.map(holidayName).join(' and ')} ${today.length > 1 ? 'are' : 'is'} showing today.` : 'On schedule — nothing is scheduled today.')
+          : 'Schedule off — only the holiday you tick shows.';
+      }
+    }
+
+    function saveHolidays(settings, doneText) {
+      holidayStatus.dataset.busy = '1';
+      holidayStatus.textContent = 'Saving...';
+      holidaysRef.set(settings).then(() => {
+        delete holidayStatus.dataset.busy;
+        holidayStatus.textContent = doneText;
+      }).catch(error => {
+        delete holidayStatus.dataset.busy;
+        renderHolidays(); // put the boxes back to what's actually saved
+        holidayStatus.textContent = `Could not save: ${error.message}`;
+      });
+    }
+
+    function allOff() {
+      const settings = {};
+      holidayInputs.forEach(input => { settings[input.dataset.holiday] = false; });
+      return settings;
+    }
 
     holidaysRef.on('value', snap => {
-      const saved = snap.val() || {};
-      holidayInputs.forEach(input => { input.checked = Boolean(saved[input.dataset.holiday]); });
+      saved = snap.val() || {};
+      renderHolidays();
     }, error => {
       holidayStatus.textContent = `Could not load holiday settings: ${error.message}`;
     });
 
-    // Only one holiday at a time: turning one on turns every other one off in the same save.
+    autoInput.addEventListener('change', () => {
+      const settings = Object.assign(allOff(), { auto: autoInput.checked });
+      saveHolidays(settings, autoInput.checked
+        ? 'Automatic schedule on — live on the site.'
+        : 'Automatic schedule off — every holiday is off until you tick one.');
+    });
+
+    // The one exception to one-at-a-time: Easter and the birthday together, in a year Easter lands on it.
+    const PAIR = ['easter', 'birthday'];
+    const pairAllowed = schedule.easterMeetsBirthday(easter[0].getFullYear());
+    if (pairAllowed) {
+      document.getElementById('holidayStatus').insertAdjacentHTML('beforebegin',
+        `<p class="holiday-note">Easter ${easter[0].getFullYear()} lands on the birthday, so Easter and Birthday can be ticked together.</p>`);
+    }
+
+    // Picking a holiday by hand turns the schedule off, and only one holiday shows at a time.
     holidayInputs.forEach(input => {
       input.addEventListener('change', () => {
-        const name = input.closest('label').querySelector('strong').textContent;
-        const settings = {};
-        holidayInputs.forEach(other => {
-          const isThisOne = other === input;
-          settings[other.dataset.holiday] = isThisOne && input.checked;
-          if (!isThisOne) other.checked = false;
-        });
-        holidayStatus.textContent = 'Saving...';
-        holidaysRef.set(settings).then(() => {
-          holidayStatus.textContent = input.checked
-            ? `${name} effects on — every other holiday is off. Live on the site.`
-            : `${name} effects off — live on the site.`;
-        }).catch(error => {
-          holidayStatus.textContent = `Could not save: ${error.message}`;
-          // Put the checkboxes back to what's actually saved.
-          holidaysRef.once('value').then(snap => {
-            const saved = snap.val() || {};
-            holidayInputs.forEach(box => { box.checked = Boolean(saved[box.dataset.holiday]); });
-          });
-        });
+        const key = input.dataset.holiday;
+        const name = holidayName(key);
+        const settings = Object.assign(allOff(), { auto: false });
+        settings[key] = input.checked;
+        if (pairAllowed && PAIR.includes(key)) {
+          const partner = PAIR.find(k => k !== key);
+          const partnerBox = document.querySelector(`#holidayGrid input[data-holiday="${partner}"]`);
+          settings[partner] = Boolean(partnerBox && partnerBox.checked);
+        }
+        saveHolidays(settings, input.checked
+          ? `${name} effects on (schedule off) — live on the site.`
+          : `${name} effects off (schedule off) — live on the site.`);
       });
     });
   </script>

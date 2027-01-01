@@ -1,5 +1,7 @@
-/* Holiday effects, switched on and off from the checkboxes in editor/editor-home.html.
-   Reads homepage/holidays from the main Firebase database; several holidays can run at once.
+/* Holiday effects, controlled from editor/editor-home.html.
+   Reads homepage/holidays from the main Firebase database. With the automatic schedule on (the default,
+   homepage/holidays/auto !== false) the holiday comes from SCHEDULE below and each visitor's own date;
+   with it off, whichever checkbox is ticked shows.
 
    - Particles (confetti, eggs, stars, bats, leaves, snow) drift over every page.
    - New Year's and 4th of July: fireworks in the sky, and a burst wherever a link or button is clicked.
@@ -12,18 +14,90 @@
        Christmas            yellow -> red (green inside cards), blue -> white, white text -> green
    - Homepage hero (index.html): turkey (Thanksgiving), bunny (Easter) or garland (Christmas) along the bottom. */
 (function () {
+  /* Automatic schedule: [holiday, first day, last day] as month*100+day, both days included.
+     A range whose start is after its end wraps over New Year. 229 covers leap years. */
+  var SCHEDULE = [
+    ['newYears', 1230, 106],
+    ['blackHistoryMonth', 201, 212],
+    ['valentinesDay', 213, 215],
+    ['blackHistoryMonth', 216, 229],
+    ['stPatricksDay', 316, 318],
+    ['birthday', 421, 422],
+    ['prideMonth', 601, 630],
+    ['fourthOfJuly', 701, 705],
+    ['halloween', 1001, 1031],
+    ['thanksgiving', 1101, 1127],
+    ['christmas', 1128, 1226]
+  ];
+
+  // Easter Sunday for a year (Gregorian calendar, the "Anonymous" / Meeus algorithm).
+  function easterSunday(year) {
+    var a = year % 19, b = Math.floor(year / 100), c = year % 100;
+    var d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
+    var h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4;
+    var l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+    var month = Math.floor((h + l - 7 * m + 114) / 31), day = ((h + l - 7 * m + 114) % 31) + 1;
+    return new Date(year, month - 1, day);
+  }
+
+  // Easter runs the Saturday before through the Monday after, as [first day, last day].
+  function easterWindow(year) {
+    var sunday = easterSunday(year);
+    return [new Date(year, sunday.getMonth(), sunday.getDate() - 1), new Date(year, sunday.getMonth(), sunday.getDate() + 1)];
+  }
+
+  // True when that year's Easter days (Sat-Mon) touch the birthday (April 21-22).
+  function easterMeetsBirthday(year) {
+    var win = easterWindow(year);
+    for (var d = new Date(win[0]); d <= win[1]; d.setDate(d.getDate() + 1)) {
+      if (d.getMonth() === 3 && (d.getDate() === 21 || d.getDate() === 22)) return true;
+    }
+    return false;
+  }
+
+  // Every holiday scheduled for a date: usually one, or Easter and the birthday together when they overlap.
+  function scheduledHolidays(date) {
+    var n = (date.getMonth() + 1) * 100 + date.getDate();
+    var fixed = null;
+    for (var i = 0; i < SCHEDULE.length; i++) {
+      var from = SCHEDULE[i][1], to = SCHEDULE[i][2];
+      if (from <= to ? (n >= from && n <= to) : (n >= from || n <= to)) { fixed = SCHEDULE[i][0]; break; }
+    }
+    var win = easterWindow(date.getFullYear());
+    var day = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+    if (day >= win[0] && day <= win[1]) return fixed === 'birthday' ? ['birthday', 'easter'] : ['easter'];
+    return fixed ? [fixed] : [];
+  }
+
+  // What actually shows: the schedule's pick for today, or the manual checkboxes when the schedule is off.
+  function resolve(settings) {
+    var result = {};
+    if (settings.auto === false) {
+      Object.keys(settings).forEach(function (key) { if (key !== 'auto') result[key] = settings[key]; });
+    } else {
+      scheduledHolidays(new Date()).forEach(function (key) { result[key] = true; });
+    }
+    return result;
+  }
+
+  // The editor loads this file only for the schedule.
+  window.SiteHolidaySchedule = { list: SCHEDULE, today: scheduledHolidays, easterWindow: easterWindow, easterMeetsBirthday: easterMeetsBirthday };
+  if (window.SITE_EFFECTS_SCHEDULE_ONLY) return;
+
   var HOLIDAYS_URL = 'https://mainsite-eb919-default-rtdb.firebaseio.com/homepage/holidays.json';
   var CACHE_KEY = 'site-holidays';
   var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   var BANNERS = '.top-bar, .compact-topbar, .header-hero';
   var TITLES = '.top-bar-title, .compact-topbar-title, .header-hero .title-text, .header-hero .word-jae';
-  var RECOLOR_HOLIDAYS = ['blackHistoryMonth', 'prideMonth', 'fourthOfJuly', 'halloween', 'christmas'];
+  var RECOLOR_HOLIDAYS = ['valentinesDay', 'blackHistoryMonth', 'stPatricksDay', 'prideMonth', 'fourthOfJuly', 'halloween', 'christmas'];
   var CLICK_BURST_HOLIDAYS = ['newYears', 'fourthOfJuly'];
 
   /* Falling/floating particles. Each holiday picks its shapes, colours and motion. */
   var PARTICLES = {
     newYears: { count: 40, motion: 'fall', colors: ['#ffd700', '#f5e6a8', '#c0c0c0', '#ffffff'], shape: 'confetti', bursts: ['#ffd700', '#ffffff', '#c0c0c0'] },
+    valentinesDay: { count: 30, motion: 'fall', glyphs: ['\u2665', '\u2665', '\u2665', '\ud83c\udf6b'], colors: ['#e0143c', '#ff4d88', '#ff8fb3', '#c2185b'], size: [14, 26] },
+    stPatricksDay: { count: 22, motion: 'fall', glyphs: ['\ud83c\udf40'], size: [16, 28] },
     easter: { count: 18, motion: 'fall', shape: 'egg', colors: ['#f9c6d3', '#c7e9f9', '#fff3b0', '#d4f5c9', '#e3d0fa'] },
     fourthOfJuly: { count: 26, motion: 'fall', glyphs: ['★'], colors: ['#d62828', '#ffffff', '#2a4dd6'], size: [10, 18], bursts: ['#d62828', '#ffffff', '#2a4dd6'] },
     halloween: { count: 10, motion: 'float', glyphs: ['🦇'], size: [18, 30] },
@@ -32,6 +106,10 @@
   };
 
   var RED = '#e0242f';
+  var VAL_RED = '#d10f3f';
+  var VAL_PINK = '255,182,208'; // rgb of the pink that replaces the blue cards
+  var PAT_GREEN = '#22c55e'; // text
+  var PAT_CARD = '11,93,42'; // rgb of the deep green that replaces blue
   var ORANGE = '#ff7a00';
   var XMAS_RED = '#d42a2a';
   var XMAS_GREEN = '#1e7b3c';
@@ -69,6 +147,29 @@
     '.fx-bar .fx-bow{width:36px;height:48px;bottom:-6px}',
     '.fx-bar .fx-bow svg{width:36px;height:48px}',
 
+    /* Birthday hat on the J of JAE (sizes in em so it scales with each title) */
+    '.fx-hat-host{position:relative}',
+    '.fx-hat{position:absolute;left:-.06em;bottom:.8em;width:.62em;height:.8em;transform:rotate(-14deg);transform-origin:50% 100%;pointer-events:none;filter:drop-shadow(0 .04em .06em rgba(0,0,0,.45))}',
+    '.fx-hat svg{display:block;width:100%;height:100%}',
+    ':is(.top-bar-title, .compact-topbar-title) > .fx-hat{left:-.22em;bottom:.72em;width:.95em;height:1.2em}',
+
+    /* Greeting banner: navy and yellow like the site, so each holiday's colour swaps restyle it too */
+    '.fx-banner{display:flex;align-items:center;justify-content:center;box-sizing:border-box;padding:0 72px;background:#071123;color:#ffe600;border-bottom:2px solid #ffe600;font-family:altfont,sans-serif;font-weight:800;letter-spacing:3px;text-transform:uppercase;text-align:center;white-space:nowrap;overflow:hidden;pointer-events:none}',
+    '.fx-banner-hero{position:absolute;top:0;left:0;right:0;height:calc(72px + env(safe-area-inset-top, 0px));padding-top:env(safe-area-inset-top, 0px);z-index:4;font-size:clamp(14px, 2.4vw, 24px)}',
+    '.fx-banner-bar{position:fixed;left:0;right:0;height:40px;z-index:19;font-size:clamp(12px, 1.8vw, 16px)}',
+    '.fx-banner-spacer{height:40px}',
+    '.fx-banner.fx-banner-long{font-size:clamp(11px, 1.9vw, 22px);letter-spacing:1.5px;white-space:normal;line-height:1.25}',
+    /* Desktop homepage: keep the title clear of the banner on short windows */
+    '@media (min-width: 901px){.header-hero:has(> .fx-banner-hero){padding-top:calc(72px + env(safe-area-inset-top, 0px))}}',
+    /* The Christmas top-bar garland hangs over the banner, so push the words below it */
+    'html.fx-christmas .fx-banner-bar{height:58px;padding-top:18px}',
+    'html.fx-christmas .fx-banner-spacer{height:58px}',
+    '@media (max-width: 640px){.fx-banner{padding:0 16px;letter-spacing:1.5px}.fx-banner-hero{padding-left:72px}}',
+    /* Holidays that don't recolour the site get their own banner colours */
+    'html.fx-newYears .fx-banner{background:#0b0b0b!important;color:#f5c542!important;border-color:#c0c0c0!important}',
+    'html.fx-easter .fx-banner{background:#e3d0fa!important;color:#6b3fa0!important;border-color:#f9c6d3!important}',
+    'html.fx-thanksgiving .fx-banner{background:#4a2410!important;color:#ff9f1c!important;border-color:#c8501e!important}',
+
     /* Stripes under the banners */
     on('blackHistoryMonth', ':is(' + BANNERS + ')', 'border-bottom:5px solid transparent!important;border-image:linear-gradient(90deg,#d21034 0 33.3%,#111 33.3% 66.6%,#008a3e 66.6%) 1!important'),
     on('prideMonth', ':is(' + BANNERS + ')', 'border-bottom:5px solid transparent!important;border-image:linear-gradient(90deg,#e40303,#ff8c00,#ffed00,#008026,#004dff,#750787) 1!important'),
@@ -96,6 +197,25 @@
     on('fourthOfJuly', '[data-fx-bt]', 'color:#0a3161!important'),
     on('fourthOfJuly', '[data-fx-bb]', 'background-color:rgba(10,49,97,var(--fx-bb-a,1))!important'),
     on('fourthOfJuly', '[data-fx-bbd]', 'border-color:#0a3161!important'),
+
+    /* Valentine's Day: yellow -> red, blue cards -> pink, glowing red title */
+    on('valentinesDay', '[data-fx-yt]', 'color:' + VAL_RED + '!important'),
+    on('valentinesDay', '[data-fx-yb]', 'background-color:rgba(209,15,63,var(--fx-yb-a,1))!important'),
+    on('valentinesDay', '[data-fx-ybd]', 'border-color:' + VAL_RED + '!important'),
+    on('valentinesDay', '[data-fx-bt]', 'color:rgb(' + VAL_PINK + ')!important'),
+    on('valentinesDay', '[data-fx-bb]', 'background-color:rgba(' + VAL_PINK + ',var(--fx-bb-a,1))!important'),
+    on('valentinesDay', '[data-fx-bbd]', 'border-color:rgb(' + VAL_PINK + ')!important'),
+    on('valentinesDay', ':is([data-fx-bb] [data-fx-wt], [data-fx-bb][data-fx-wt])', 'color:' + VAL_RED + '!important'),
+    on('valentinesDay', ':is(' + TITLES + ')', 'color:' + VAL_RED + '!important;text-shadow:0 0 10px rgba(255,30,70,.9),0 0 26px rgba(255,20,60,.6),0 0 44px rgba(255,0,50,.35)'),
+
+    /* St. Patrick's Day: yellow text -> green, blue -> green, yellow text inside cards -> white */
+    on('stPatricksDay', '[data-fx-yt]', 'color:' + PAT_GREEN + '!important'),
+    on('stPatricksDay', ':is([data-fx-bb] [data-fx-yt], [data-fx-bb][data-fx-yt])', 'color:#ffffff!important'),
+    on('stPatricksDay', '[data-fx-yb]', 'background-color:rgba(34,197,94,var(--fx-yb-a,1))!important'),
+    on('stPatricksDay', '[data-fx-ybd]', 'border-color:' + PAT_GREEN + '!important'),
+    on('stPatricksDay', '[data-fx-bt]', 'color:rgb(' + PAT_CARD + ')!important'),
+    on('stPatricksDay', '[data-fx-bb]', 'background-color:rgba(' + PAT_CARD + ',var(--fx-bb-a,1))!important'),
+    on('stPatricksDay', '[data-fx-bbd]', 'border-color:rgb(' + PAT_CARD + ')!important'),
 
     /* Halloween: yellow -> orange, glow on the title only */
     on('halloween', '[data-fx-yt]', 'color:' + ORANGE + '!important'),
@@ -453,6 +573,42 @@
     });
   }
 
+  var HAT_SVG = '<svg viewBox="0 0 40 52" aria-hidden="true">' +
+    '<defs><clipPath id="fx-hat-cone"><path d="M20 6 L4 46 Q20 51 36 46Z"/></clipPath></defs>' +
+    '<path d="M20 6 L4 46 Q20 51 36 46Z" fill="#ff4d88"/>' +
+    '<g clip-path="url(#fx-hat-cone)" fill="#ffe600"><path d="M0 22 L40 14 L40 20 L0 28Z"/><path d="M0 36 L40 28 L40 34 L0 42Z"/></g>' +
+    '<g clip-path="url(#fx-hat-cone)" fill="#3d7bff"><circle cx="14" cy="33" r="2"/><circle cx="26" cy="21" r="1.8"/><circle cx="25" cy="42" r="2"/></g>' +
+    '<path d="M3 45 Q20 52 37 45 L37 48 Q20 55 3 48Z" fill="#ffffff"/>' +
+    '<circle cx="20" cy="6" r="5" fill="#ffffff"/><circle cx="18.5" cy="4.5" r="1.6" fill="#ffe9f1"/>' +
+    '</svg>';
+
+  // Party hat perched on the J: the homepage JAE, and the JAE LAURENT title in each top bar.
+  function setBirthdayHats(on) {
+    document.querySelectorAll('.header-hero .word-jae, .top-bar-title, .compact-topbar-title').forEach(function (title) {
+      var existing = title.querySelector(':scope > .fx-hat');
+      var hasText = title.textContent.trim().length > 0;
+      if (on && !existing && hasText) {
+        var hat = document.createElement('span');
+        hat.className = 'fx-hat';
+        hat.setAttribute('aria-hidden', 'true');
+        hat.innerHTML = HAT_SVG;
+        title.classList.add('fx-hat-host');
+        title.appendChild(hat);
+      } else if (!on && existing) {
+        existing.remove();
+        title.classList.remove('fx-hat-host');
+      }
+    });
+  }
+
+  // Some pages fill their title in after loading (which wipes the hat), so put it back when that happens.
+  var hatQueued = false;
+  new MutationObserver(function () {
+    if (!active.birthday || hatQueued) return;
+    hatQueued = true;
+    requestAnimationFrame(function () { hatQueued = false; if (active.birthday) setBirthdayHats(true); });
+  }).observe(document.documentElement, { childList: true, subtree: true });
+
   function heroDecor(key) {
     if (key === 'christmas') return garland(key);
     if (reduceMotion) return null;
@@ -460,6 +616,69 @@
     if (key === 'easter') return runner(key, '🐇', 44, 11, -5, 'fx-hop .6s ease-out infinite');
     return null;
   }
+
+  /* ---------- Greeting banner ---------- */
+
+  function bannerText(key) {
+    var now = new Date();
+    // New Year's is usually switched on in late December, so greet the coming year then.
+    var year = now.getFullYear() + (now.getMonth() === 11 ? 1 : 0);
+    var text = {
+      newYears: 'Happy New Year ' + year,
+      valentinesDay: "Happy Valentine's Day",
+      blackHistoryMonth: 'Celebrating Black History Month',
+      stPatricksDay: "Happy St. Patrick's Day",
+      easter: 'Happy Easter',
+      birthday: 'Happy Birthday Jae Laurent',
+      prideMonth: 'Happy Pride Month',
+      fourthOfJuly: 'Happy 4th of July',
+      halloween: 'Happy Halloween',
+      thanksgiving: 'Happy Thanksgiving',
+      christmas: 'Merry Christmas'
+    }[key];
+    return text ? '✦ ' + text + ' ✦' : '';
+  }
+
+  function placeBarBanner() {
+    var banner = document.querySelector('.fx-banner-bar');
+    var bar = document.querySelector('.top-bar');
+    if (banner && bar) banner.style.top = bar.getBoundingClientRect().height + 'px';
+  }
+
+  // Homepage: banner across the top of the hero (the menu button sits in it).
+  // Other pages: banner fixed under the top bar, with a spacer so content moves down.
+  function updateBanner() {
+    document.querySelectorAll('.fx-banner, .fx-banner-spacer').forEach(function (el) { el.remove(); });
+    var key = Object.keys(active).filter(function (k) { return active[k] && bannerText(k); })[0];
+    if (!key) return;
+    var both = active.birthday && active.easter; // Easter landing on the birthday
+
+    var banner = document.createElement('div');
+    banner.className = 'fx-banner';
+    banner.setAttribute('role', 'note');
+    // Words in their own span (no background) so Pride can give them rainbow text.
+    var words = document.createElement('span');
+    words.textContent = both ? '✦ Happy Birthday Jae Laurent · Happy Easter ✦' : bannerText(key);
+    banner.appendChild(words);
+    if (both) banner.classList.add('fx-banner-long');
+
+    var hero = document.querySelector('.header-hero');
+    var bar = document.querySelector('.top-bar');
+    if (hero) {
+      banner.classList.add('fx-banner-hero');
+      hero.appendChild(banner);
+    } else if (bar) {
+      banner.classList.add('fx-banner-bar');
+      document.body.appendChild(banner);
+      var spacer = document.createElement('div');
+      spacer.className = 'fx-banner-spacer';
+      spacer.setAttribute('aria-hidden', 'true');
+      document.body.insertBefore(spacer, document.body.firstChild);
+      placeBarBanner();
+    }
+  }
+
+  window.addEventListener('resize', placeBarBanner);
 
   /* ---------- Apply settings ---------- */
 
@@ -486,10 +705,12 @@
         var decor = box && heroDecor(key);
         if (decor) box.appendChild(decor);
         if (key === 'christmas') setBarGarlands(true);
+        if (key === 'birthday') setBirthdayHats(true);
       } else {
         layer.querySelectorAll('[data-fx="' + key + '"]').forEach(function (el) { el.remove(); });
         if (box) box.querySelectorAll('[data-fx="' + key + '"]').forEach(function (el) { el.remove(); });
         if (key === 'christmas') setBarGarlands(false);
+        if (key === 'birthday') setBirthdayHats(false);
       }
     });
 
@@ -499,20 +720,30 @@
     if (colors.length && !reduceMotion) {
       burstTimer = setInterval(function () { skyFirework(colors); }, 1600);
     }
+    updateBanner();
     if (anyOn(RECOLOR_HOLIDAYS)) scan();
   }
 
   function start() {
+    var saved = {};
     try {
       var cached = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
-      if (cached) apply(cached);
+      if (cached) { saved = cached; apply(resolve(cached)); }
     } catch (e) {}
+
+    // Pages left open past midnight switch holidays on schedule.
+    var shownFor = scheduledHolidays(new Date()).join();
+    setInterval(function () {
+      var now = scheduledHolidays(new Date()).join();
+      if (now !== shownFor) { shownFor = now; apply(resolve(saved)); }
+    }, 10 * 60 * 1000);
 
     fetch(HOLIDAYS_URL)
       .then(function (res) { return res.ok ? res.json() : null; })
       .then(function (settings) {
         settings = settings && typeof settings === 'object' ? settings : {};
-        apply(settings);
+        saved = settings;
+        apply(resolve(settings));
         try { localStorage.setItem(CACHE_KEY, JSON.stringify(settings)); } catch (e) {}
       })
       .catch(function () {});
