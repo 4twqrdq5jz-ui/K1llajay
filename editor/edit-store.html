@@ -74,23 +74,36 @@
     .badge.live { border-color: rgba(76, 175, 80, 0.6); background: rgba(76, 175, 80, 0.18); }
     .badge.hidden { border-color: var(--console-border-strong); }
     .badge-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-    /* Category chip: looks like a badge, opens the category list when clicked */
-    .category-select {
-      appearance: none;
-      -webkit-appearance: none;
+    /* Category chip: looks like a badge; clicking it opens a checklist (up to two categories) */
+    .category-picker[open] { flex-basis: 100%; }
+    .category-picker summary {
+      display: inline-block;
       padding: 2px 22px 2px 8px;
       border: 1px solid var(--console-border-strong);
       border-radius: 999px;
       background: var(--console-accent-soft) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%23f1eeee'/%3E%3C/svg%3E") no-repeat right 8px center;
-      color: var(--console-ink);
-      font: inherit;
       font-size: 11px;
       letter-spacing: 0.5px;
       cursor: pointer;
+      list-style: none;
     }
-    .category-select:hover, .category-select:focus-visible { border-color: var(--console-accent-hover); outline: none; }
-    .category-select:disabled { opacity: 0.6; cursor: wait; }
-    .category-select option { background: var(--console-surface); color: var(--console-ink); }
+    .category-picker summary::-webkit-details-marker { display: none; }
+    .category-picker summary:hover, .category-picker summary:focus-visible { border-color: var(--console-accent-hover); outline: none; }
+    .category-picker[open] summary { border-color: var(--console-accent-hover); }
+    .category-list {
+      display: grid;
+      gap: 6px;
+      margin-top: 8px;
+      padding: 10px 12px;
+      border: 1px solid var(--console-border);
+      border-radius: 8px;
+      background: var(--console-control);
+      font-size: 13px;
+    }
+    .category-list .hint { color: var(--console-muted); font-size: 11px; }
+    .category-list label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+    .category-list input:disabled + span { opacity: 0.45; }
+    .category-list label:has(input:disabled) { cursor: not-allowed; }
     .badge.hold { border-color: rgba(255, 152, 0, 0.6); background: rgba(255, 152, 0, 0.18); }
     .badge.done { border-color: rgba(76, 175, 80, 0.6); background: rgba(76, 175, 80, 0.18); }
     .badge.bad { border-color: rgba(255, 92, 92, 0.6); background: rgba(255, 92, 92, 0.16); }
@@ -266,27 +279,76 @@
       { id: 'accessories', label: 'Accessories' },
     ];
     const categoriesRef = firebase.database().ref('store/categories');
+    const MAX_CATEGORIES = 2;
     let categoryChoices = {};
 
-    function categoryOf(p) {
-      if (CATEGORIES.some((c) => c.id === categoryChoices[p.id])) return categoryChoices[p.id];
-      return CATEGORIES.find((c) => (p.tags || []).includes(c.id))?.id || 'fashion';
+    // A product's categories: its saved choice (a list of up to two; an older single choice still counts),
+    // or else the one its Printify tags give.
+    function categoriesOf(p) {
+      const saved = categoryChoices[p.id];
+      const chosen = (Array.isArray(saved) ? saved : [saved])
+        .filter((id) => CATEGORIES.some((c) => c.id === id)).slice(0, MAX_CATEGORIES);
+      if (chosen.length) return chosen;
+      return [CATEGORIES.find((c) => (p.tags || []).includes(c.id))?.id || 'fashion'];
+    }
+    const categoryLabels = (ids) => ids.map((id) => CATEGORIES.find((c) => c.id === id)?.label || id).join(' · ');
+
+    function categoryPickerHTML(p) {
+      const chosen = categoriesOf(p);
+      const full = chosen.length >= MAX_CATEGORIES;
+      return `
+        <details class="category-picker" data-product="${esc(p.id)}">
+          <summary title="Store categories (up to ${MAX_CATEGORIES})">${esc(categoryLabels(chosen))}</summary>
+          <div class="category-list">
+            <span class="hint">Pick up to ${MAX_CATEGORIES} categories</span>
+            ${CATEGORIES.map((c) => {
+              const on = chosen.includes(c.id);
+              return `<label><input type="checkbox" value="${c.id}" ${on ? 'checked' : ''} ${!on && full ? 'disabled' : ''}><span>${c.label}</span></label>`;
+            }).join('')}
+          </div>
+        </details>`;
     }
 
+    // Only one checklist open at a time; clicking elsewhere closes it
+    document.addEventListener('click', (event) => {
+      document.querySelectorAll('.category-picker[open]').forEach((picker) => {
+        if (!picker.contains(event.target)) picker.open = false;
+      });
+    });
+
     document.getElementById('productGrid').addEventListener('change', async (event) => {
-      const select = event.target.closest('.category-select');
-      if (!select) return;
-      const product = products.find((p) => p.id === select.dataset.product);
-      const label = CATEGORIES.find((c) => c.id === select.value)?.label || select.value;
-      select.disabled = true;
+      const picker = event.target.closest('.category-picker');
+      if (!picker) return;
+      const productId = picker.dataset.product;
+      const product = products.find((p) => p.id === productId);
+      const boxes = [...picker.querySelectorAll('input[type="checkbox"]')];
+      const previous = product ? categoriesOf(product) : [];
+      let chosen = boxes.filter((b) => b.checked).map((b) => b.value);
+
+      if (!chosen.length) {
+        event.target.checked = true; // a product always keeps at least one category
+        setStatus('A product needs at least one category. Tick another one first, then untick this one.', 'error');
+        return;
+      }
+      chosen = chosen.slice(0, MAX_CATEGORIES);
+
+      const sync = (ids) => {
+        boxes.forEach((b) => {
+          b.checked = ids.includes(b.value);
+          b.disabled = !b.checked && ids.length >= MAX_CATEGORIES;
+        });
+        picker.querySelector('summary').textContent = categoryLabels(ids);
+      };
+      sync(chosen);
+      boxes.forEach((b) => { b.disabled = true; });
       try {
-        await categoriesRef.child(select.dataset.product).set(select.value);
-        setStatus(`${product ? product.title : 'Product'} is now in ${label}. The store shows it there on the next visit.`, 'success');
+        await categoriesRef.child(productId).set(chosen);
+        categoryChoices[productId] = chosen;
+        setStatus(`${product ? product.title : 'Product'} is now in ${categoryLabels(chosen)}. The store shows it there on the next visit.`, 'success');
+        sync(chosen);
       } catch (error) {
-        setStatus(`Could not save the category: ${error.message}`, 'error');
-        select.value = product ? categoryOf(product) : select.value;
-      } finally {
-        select.disabled = false;
+        setStatus(`Could not save the categories: ${error.message}`, 'error');
+        sync(previous);
       }
     });
 
@@ -306,9 +368,7 @@
             <div class="product-body">
               <div class="badge-row">
                 <span class="badge ${p.visible ? 'live' : 'hidden'}">${p.visible ? 'On store' : 'Hidden'}</span>
-                <select class="category-select" data-product="${esc(p.id)}" aria-label="Category for ${esc(p.title)}" title="Store category">
-                  ${CATEGORIES.map((c) => `<option value="${c.id}" ${c.id === categoryOf(p) ? 'selected' : ''}>${c.label}</option>`).join('')}
-                </select>
+                ${categoryPickerHTML(p)}
               </div>
               <h3>${esc(p.title)}</h3>
               <div class="product-price">${price}</div>
@@ -416,7 +476,7 @@
     }
     document.getElementById('exportProducts').addEventListener('click', () => downloadCSV([
       ['Title', 'On store', 'Category', 'Min price', 'Max price', 'Options', 'Colors', 'Description'],
-      ...products.map((p) => [p.title, p.visible ? 'yes' : 'no', categoryOf(p), (p.min_price / 100).toFixed(2), (p.max_price / 100).toFixed(2), p.variants, p.colors, plainText(p.description)]),
+      ...products.map((p) => [p.title, p.visible ? 'yes' : 'no', categoryLabels(categoriesOf(p)), (p.min_price / 100).toFixed(2), (p.max_price / 100).toFixed(2), p.variants, p.colors, plainText(p.description)]),
     ], 'products.csv'));
     document.getElementById('exportOrders').addEventListener('click', () => downloadCSV([
       ['Printify order', 'Status', 'Date', 'Customer', 'Email', 'Location', 'Items', 'Total'],

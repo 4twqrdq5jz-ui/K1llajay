@@ -336,6 +336,14 @@ const CATEGORY_URL = 'https://mainsite-eb919-default-rtdb.firebaseio.com/store/c
 const CATEGORY_IDS = ["fashion", "electronics", "accessories"];
 let categoryChoices = {};
 
+// Up to two categories per product. Saved as a list; an older single saved category still works.
+function productCategories(p) {
+  const saved = categoryChoices[p.id];
+  const chosen = (Array.isArray(saved) ? saved : [saved]).filter(c => CATEGORY_IDS.includes(c)).slice(0, 2);
+  if (chosen.length) return chosen;
+  return [CATEGORY_IDS.find(c => p.tags?.includes(c)) || "fashion"];
+}
+
 function applyStoreData(shopId, list) {
   SHOP_ID = shopId;
   products = list.map(p => ({
@@ -344,8 +352,7 @@ function applyStoreData(shopId, list) {
       price: p.variants[0]?.price / 100 || 0,
       image: p.images[0]?.src || "",
       description: p.description || "",
-      category: CATEGORY_IDS.includes(categoryChoices[p.id]) ? categoryChoices[p.id] :
-                CATEGORY_IDS.find(c => p.tags?.includes(c)) || "fashion",
+      categories: productCategories(p),
       variants: p.variants || [],
       options: p.options || [],
       tags: p.tags || []
@@ -543,7 +550,7 @@ function renderProducts() {
 
   let filtered = products;
   if (filteredCategory !== "all") {
-    filtered = products.filter(p => p.category === filteredCategory);
+    filtered = products.filter(p => p.categories.includes(filteredCategory));
   }
 
   if (filtered.length === 0) {
@@ -563,7 +570,7 @@ function renderProducts() {
           }
         </div>
         <div class="product-info">
-          <div class="product-category">${p.category.toUpperCase()}</div>
+          <div class="product-category">${p.categories.join(" · ").toUpperCase()}</div>
           <div class="product-name">${p.name}</div>
           ${p.description ? `<div class="product-description">${p.description.substring(0, 50)}...</div>` : ''}
           <div class="product-footer">
