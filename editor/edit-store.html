@@ -73,6 +73,24 @@
     }
     .badge.live { border-color: rgba(76, 175, 80, 0.6); background: rgba(76, 175, 80, 0.18); }
     .badge.hidden { border-color: var(--console-border-strong); }
+    .badge-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    /* Category chip: looks like a badge, opens the category list when clicked */
+    .category-select {
+      appearance: none;
+      -webkit-appearance: none;
+      padding: 2px 22px 2px 8px;
+      border: 1px solid var(--console-border-strong);
+      border-radius: 999px;
+      background: var(--console-accent-soft) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%23f1eeee'/%3E%3C/svg%3E") no-repeat right 8px center;
+      color: var(--console-ink);
+      font: inherit;
+      font-size: 11px;
+      letter-spacing: 0.5px;
+      cursor: pointer;
+    }
+    .category-select:hover, .category-select:focus-visible { border-color: var(--console-accent-hover); outline: none; }
+    .category-select:disabled { opacity: 0.6; cursor: wait; }
+    .category-select option { background: var(--console-surface); color: var(--console-ink); }
     .badge.hold { border-color: rgba(255, 152, 0, 0.6); background: rgba(255, 152, 0, 0.18); }
     .badge.done { border-color: rgba(76, 175, 80, 0.6); background: rgba(76, 175, 80, 0.18); }
     .badge.bad { border-color: rgba(255, 92, 92, 0.6); background: rgba(255, 92, 92, 0.16); }
@@ -190,6 +208,7 @@
   </main>
 
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
   <script>
     // Same Firebase sign-in as the other editors; the backend checks this account before answering.
     firebase.initializeApp({
@@ -237,6 +256,40 @@
       return body;
     }
 
+    /* ---------- Categories ----------
+       The store's category filters (laurent-by-jae-laurent.html). A choice made here is saved to
+       store/categories/<productId> in the main-site database, which the store reads; products without
+       one fall back to their Printify tags, as before. */
+    const CATEGORIES = [
+      { id: 'fashion', label: 'Fashion' },
+      { id: 'electronics', label: 'Electronics' },
+      { id: 'accessories', label: 'Accessories' },
+    ];
+    const categoriesRef = firebase.database().ref('store/categories');
+    let categoryChoices = {};
+
+    function categoryOf(p) {
+      if (CATEGORIES.some((c) => c.id === categoryChoices[p.id])) return categoryChoices[p.id];
+      return CATEGORIES.find((c) => (p.tags || []).includes(c.id))?.id || 'fashion';
+    }
+
+    document.getElementById('productGrid').addEventListener('change', async (event) => {
+      const select = event.target.closest('.category-select');
+      if (!select) return;
+      const product = products.find((p) => p.id === select.dataset.product);
+      const label = CATEGORIES.find((c) => c.id === select.value)?.label || select.value;
+      select.disabled = true;
+      try {
+        await categoriesRef.child(select.dataset.product).set(select.value);
+        setStatus(`${product ? product.title : 'Product'} is now in ${label}. The store shows it there on the next visit.`, 'success');
+      } catch (error) {
+        setStatus(`Could not save the category: ${error.message}`, 'error');
+        select.value = product ? categoryOf(product) : select.value;
+      } finally {
+        select.disabled = false;
+      }
+    });
+
     /* ---------- Products ---------- */
     function renderProducts() {
       const grid = document.getElementById('productGrid');
@@ -251,7 +304,12 @@
           <article class="product-card ${p.visible ? '' : 'hidden-product'}">
             ${p.image ? `<img src="${esc(p.image)}" alt="${esc(p.title)}" loading="lazy">` : '<div class="no-image">NO IMAGE</div>'}
             <div class="product-body">
-              <div><span class="badge ${p.visible ? 'live' : 'hidden'}">${p.visible ? 'On store' : 'Hidden'}</span></div>
+              <div class="badge-row">
+                <span class="badge ${p.visible ? 'live' : 'hidden'}">${p.visible ? 'On store' : 'Hidden'}</span>
+                <select class="category-select" data-product="${esc(p.id)}" aria-label="Category for ${esc(p.title)}" title="Store category">
+                  ${CATEGORIES.map((c) => `<option value="${c.id}" ${c.id === categoryOf(p) ? 'selected' : ''}>${c.label}</option>`).join('')}
+                </select>
+              </div>
               <h3>${esc(p.title)}</h3>
               <div class="product-price">${price}</div>
               <div class="product-meta">${p.variants} options · ${p.colors} colors · ${p.images} images</div>
@@ -262,7 +320,8 @@
     }
 
     async function loadProducts() {
-      const res = await api('/admin/products');
+      const [res, snap] = await Promise.all([api('/admin/products'), categoriesRef.once('value')]);
+      categoryChoices = snap.val() || {};
       products = res.data || [];
       renderProducts();
     }
@@ -356,8 +415,8 @@
       link.click();
     }
     document.getElementById('exportProducts').addEventListener('click', () => downloadCSV([
-      ['Title', 'On store', 'Min price', 'Max price', 'Options', 'Colors', 'Description'],
-      ...products.map((p) => [p.title, p.visible ? 'yes' : 'no', (p.min_price / 100).toFixed(2), (p.max_price / 100).toFixed(2), p.variants, p.colors, plainText(p.description)]),
+      ['Title', 'On store', 'Category', 'Min price', 'Max price', 'Options', 'Colors', 'Description'],
+      ...products.map((p) => [p.title, p.visible ? 'yes' : 'no', categoryOf(p), (p.min_price / 100).toFixed(2), (p.max_price / 100).toFixed(2), p.variants, p.colors, plainText(p.description)]),
     ], 'products.csv'));
     document.getElementById('exportOrders').addEventListener('click', () => downloadCSV([
       ['Printify order', 'Status', 'Date', 'Customer', 'Email', 'Location', 'Items', 'Total'],

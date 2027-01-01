@@ -121,6 +121,14 @@ body.menu-open .menu-btn{visibility:hidden}
 .color-option{width:44px;height:44px;border-radius:12px;border:2px solid rgba(255,255,255,0.25);cursor:pointer;transition:border-color .2s ease}
 .color-option:hover{border-color:rgba(255,230,0,0.6)}
 .color-option.selected{border-color:#ffe600;box-shadow:0 0 0 2px #071123 inset}
+/* Finish swatches (e.g. Glossy / Matte): a zoomed-in crop of that finish's close-up photo, with its name */
+.color-options.finish-options{grid-template-columns:repeat(auto-fill,minmax(88px,1fr));max-height:none}
+.texture-option,.texture-option:hover,.texture-option.selected{width:auto;height:auto;border:0;border-radius:0;box-shadow:none;background:none}
+.texture-option{display:flex;flex-direction:column;align-items:center;gap:6px;cursor:pointer;color:white;font-size:11px;letter-spacing:1px;text-align:center}
+.texture-option .texture-swatch{width:88px;height:88px;border-radius:14px;border:2px solid rgba(255,255,255,0.25);background-color:rgba(255,255,255,0.06);background-size:300%;background-position:25% 70%;background-repeat:no-repeat;transition:border-color .2s ease}
+.texture-option:hover .texture-swatch{border-color:rgba(255,230,0,0.6)}
+.texture-option.selected{color:#ffe600}
+.texture-option.selected .texture-swatch{border-color:#ffe600;box-shadow:0 0 0 2px #071123 inset}
 
 .product-modal-add-btn{width:100%;background:#ffe600;border:2px solid #ffe600;color:#000;padding:14px;border-radius:24px;font-size:12px;letter-spacing:2px;font-weight:700;cursor:pointer;transition:opacity .2s ease}
 .product-modal-add-btn:hover{opacity:0.9}
@@ -260,7 +268,7 @@ body.menu-open .menu-btn{visibility:hidden}
                 </div>
                 <button class="product-modal-add-btn" onclick="addToCartFromModal()">ADD TO CART</button>
                 <div class="product-modal-colors" style="display: block; margin-top: 1.5rem;">
-                    <label>COLORS</label>
+                    <label id="colorOptionsLabel">COLORS</label>
                     <div class="color-options" id="colorOptions">
                     </div>
                 </div>
@@ -322,6 +330,12 @@ function prefetchProduct(id) {
 // (even while the free Render server wakes up) and it updates once fresh data arrives.
 const STORE_CACHE_KEY = 'laurent-store-products';
 
+// Categories chosen in the Store Admin (editor/edit-store.html), saved in the main-site database.
+// A product without one is filed by its Printify tags.
+const CATEGORY_URL = 'https://mainsite-eb919-default-rtdb.firebaseio.com/store/categories.json';
+const CATEGORY_IDS = ["fashion", "electronics", "accessories"];
+let categoryChoices = {};
+
 function applyStoreData(shopId, list) {
   SHOP_ID = shopId;
   products = list.map(p => ({
@@ -330,9 +344,8 @@ function applyStoreData(shopId, list) {
       price: p.variants[0]?.price / 100 || 0,
       image: p.images[0]?.src || "",
       description: p.description || "",
-      category: p.tags?.includes("fashion") ? "fashion" : 
-                p.tags?.includes("electronics") ? "electronics" : 
-                p.tags?.includes("accessories") ? "accessories" : "fashion",
+      category: CATEGORY_IDS.includes(categoryChoices[p.id]) ? categoryChoices[p.id] :
+                CATEGORY_IDS.find(c => p.tags?.includes(c)) || "fashion",
       variants: p.variants || [],
       options: p.options || [],
       tags: p.tags || []
@@ -341,10 +354,14 @@ function applyStoreData(shopId, list) {
 }
 
 async function initStore() {
+  // Firebase is always awake, so the categories arrive long before a sleeping backend does
+  const categoriesLoad = fetch(CATEGORY_URL).then(res => res.ok ? res.json() : null).catch(() => null);
+
   let shown = false;
   try {
     const saved = JSON.parse(localStorage.getItem(STORE_CACHE_KEY) || 'null');
     if (saved && saved.shopId && Array.isArray(saved.data) && saved.data.length) {
+      categoryChoices = saved.categories || {};
       applyStoreData(saved.shopId, saved.data);
       shown = true;
     }
@@ -370,9 +387,11 @@ async function initStore() {
       list = (await getJSON(`${API}/products/${shopId}`)).data;
     }
 
+    const categories = await categoriesLoad;
+    if (categories) categoryChoices = categories;
     applyStoreData(shopId, list);
     console.log("Printify products loaded:", products.length);
-    try { localStorage.setItem(STORE_CACHE_KEY, JSON.stringify({ shopId, data: list })); } catch (e) {}
+    try { localStorage.setItem(STORE_CACHE_KEY, JSON.stringify({ shopId, data: list, categories: categoryChoices })); } catch (e) {}
 
     // Load each product's details in the background so opening one doesn't wait
     const idle = window.requestIdleCallback || (fn => setTimeout(fn, 1500));
@@ -725,8 +744,33 @@ async function renderProductOptions(product) {
     sizeContainer.innerHTML = "<span style='color: rgba(255,255,255,0.5);'>No sizes available</span>";
   }
 
+  // Products whose second option is a finish rather than a color (phone case surface: Glossy / Matte)
+  // get photo swatches showing the texture instead of color squares.
+  const finishOption = productOptions.length === 2 && !productOptions.some(o => o.type === "color")
+    ? productOptions.find(o => o.type !== "size") : null;
+  document.getElementById("colorOptionsLabel").textContent = finishOption ? "FINISH" : "COLORS";
+  colorContainer.classList.toggle("finish-options", !!finishOption);
+
+  if (finishOption && colors.size > 0) {
+    colors.forEach((hex, finishName) => {
+      // Printify's close-up mockup shows the surface best; fall back to any photo of that finish
+      const photos = (colorImageMapping[finishName] || []).map(i => allProductImages[i]).filter(Boolean);
+      const photo = photos.find(src => src.includes("camera_label=close-up")) || photos[0];
+      const option = document.createElement("div");
+      option.className = "color-option texture-option";
+      option.title = finishName;
+      option.setAttribute("data-color", finishName);
+      option.setAttribute("role", "button");
+      option.setAttribute("aria-label", finishName + " finish");
+      option.innerHTML = '<div class="texture-swatch"></div><span></span>';
+      if (photo) option.firstChild.style.backgroundImage = `url("${photo}")`;
+      else option.firstChild.style.backgroundColor = hex;
+      option.lastChild.textContent = finishName;
+      option.onclick = function() { selectColor(this); };
+      colorContainer.appendChild(option);
+    });
+  } else if (colors.size > 0) {
   // Render colors in a specific order
-  if (colors.size > 0) {
     // Define the desired color order
     const colorOrder = ["White", "Black", "Sport Grey", "Royal", "Purple", "Light Pink", "Red"];
     
