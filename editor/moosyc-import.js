@@ -284,3 +284,53 @@ window.MOOSYC_RELEASES = [
     ]
   }
 ];
+
+/* Details from MOOSYC (pulled 2027-01-01) for releases already in the catalog that are missing a UPC, ISRC or tracklist.
+   The "Import from MOOSYC" button fills only the fields that are empty; nothing already set is overwritten.
+   Matched by title (ignoring [Single]/[EP]/[Album] tags, case and curly quotes). */
+window.MOOSYC_FILLS = [
+  {
+    "title": "Just How Life Goes",
+    "tracklist": [
+      { "number": 1, "title": "NO MORE HIDING", "isrc": "QZNMW2574080" },
+      { "number": 2, "title": "Angel Dust", "isrc": "USX9P2506844" },
+      { "number": 3, "title": "Safe", "isrc": "QZNWY2454667" },
+      { "number": 4, "title": "We Might Even Be Falling In Love", "isrc": "QZPLS2413694" },
+      { "number": 5, "title": "Cut ‘Em Off", "isrc": "USX9P2506845" },
+      { "number": 6, "title": "TRAP SHIT", "isrc": "QZNMW2562929" },
+      { "number": 7, "title": "Love Me, Love Thy", "isrc": "USX9P2506846" },
+      { "number": 8, "title": "SHIT", "isrc": "QZNMW2562933" },
+      { "number": 9, "title": "DAMN.", "isrc": "USX9P2506847" },
+      { "number": 10, "title": "Mystery", "isrc": "USX9P2506848" }
+    ]
+  },
+  {
+    "title": "COCAINE",
+    "tracklist": [
+      { "number": 1, "title": "COCAINE", "isrc": "QT3EZ2496326" },
+      { "number": 2, "title": "PRAISE HIM", "isrc": "QT3EZ2496327" }
+    ]
+  },
+  {
+    "title": "SOS",
+    "tracklist": [
+      { "number": 1, "title": "south of somewhere", "isrc": "USDY42613921" },
+      { "number": 2, "title": "hiit a lick (up style)", "isrc": "QT8ER2600996" },
+      { "number": 3, "title": "rivalry", "isrc": "USDY42613922" },
+      { "number": 4, "title": "somber", "isrc": "USDY42613923" },
+      { "number": 5, "title": "hurts", "isrc": "USDY42613924" },
+      { "number": 6, "title": "lost mentality", "isrc": "USDY42613925" },
+      { "number": 7, "title": "gt3", "isrc": "USDY42613926" },
+      { "number": 8, "title": "riot", "isrc": "USDY42613927" },
+      { "number": 9, "title": "loss", "isrc": "USDY42613928" },
+      { "number": 10, "title": "vogue pt. 2", "isrc": "USDY42613929" },
+      { "number": 11, "title": "left4dead", "isrc": "USDY42613930" },
+      { "number": 12, "title": "heated", "isrc": "USDY42613931" },
+      { "number": 13, "title": "reclamation", "isrc": "USDY42613932" },
+      { "number": 14, "title": "kontrol", "isrc": "USDY42613933" },
+      { "number": 15, "title": "learn2love", "isrc": "QZL382678684" },
+      { "number": 16, "title": "jerk", "isrc": "QZNN22504449" },
+      { "number": 17, "title": "encore", "isrc": "USDY42613934" }
+    ]
+  }
+];
