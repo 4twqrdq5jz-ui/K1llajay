@@ -25,10 +25,9 @@ a:hover, a:focus{text-decoration:none}
 .sidebar a{color:#ffe600;text-decoration:none;padding:6px 8px;border-radius:6px}
 .sidebar a:hover{text-decoration:underline}
 .header-hero{position:relative;width:100%;height:55vh;min-height:420px;display:flex;align-items:center;overflow:hidden;transition:opacity .3s ease}
-/* Hero motion blur: .hero-blur blurs horizontally then tilts by --mb-angle; .hero-img counter-rotates so the photo stays upright. Image comes from --img. */
-.hero-bg{position:absolute;inset:0;overflow:hidden;z-index:0;--img:none;--mb-angle:-20deg;transition:opacity .3s ease}
-.hero-blur{position:absolute;inset:-40%;transform:rotate(var(--mb-angle));filter:url(#motion-blur);pointer-events:none}
-.hero-img{position:absolute;inset:0;background:var(--img) center/cover no-repeat;transform:rotate(calc(var(--mb-angle) * -1))}
+/* Hero photo. Image comes from --img. */
+.hero-bg{position:absolute;inset:0;overflow:hidden;z-index:0;--img:none;transition:opacity .3s ease}
+.hero-img{position:absolute;inset:0;background:var(--img) center/cover no-repeat}
 .container{position:relative;z-index:2;width:100%;max-width:1200px;margin:0 auto;padding:32px 24px;display:flex;align-items:center;justify-content:center;gap:24px;transition:opacity .3s ease}
 .brand{flex:1;display:flex;flex-direction:column;align-items:center;position:relative;min-width:0}
 .brand .title{font-size:96px;line-height:1;color:#ffe600;letter-spacing:6px;text-align:center;display:inline-flex;flex-direction:column;align-items:center;gap:0;overflow:visible;filter:drop-shadow(0 2px 3px rgba(0,0,0,0.7)) drop-shadow(0 6px 16px rgba(0,0,0,0.55))}
@@ -40,7 +39,7 @@ a:hover, a:focus{text-decoration:none}
 .title .title-text{font-family:'altfont';opacity:0.95}
 .connect-amp{font-family:'specialfont';opacity:0.95}
 body.menu-open .menu-btn{display:none !important}
-.cta{display:flex;justify-content:center;margin-top:12px}
+.cta{display:flex;justify-content:center;margin-top:12px;filter:drop-shadow(0 1px 2px rgba(0,0,0,0.8)) drop-shadow(0 3px 10px rgba(0,0,0,0.55))}
 .cta-inner{display:flex;gap:20px;align-items:flex-start;justify-content:flex-start}
 .latest-stack{display:flex;flex-direction:column;align-items:flex-start;font-weight:700}
 .latest-stack div{line-height:1;font-size:16px}
@@ -123,12 +122,7 @@ body.menu-open .menu-btn{display:none !important}
 </aside>
 
 <header class="header-hero">
-  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-    <filter id="motion-blur" x="-20%" y="-20%" width="140%" height="140%">
-      <feGaussianBlur stdDeviation="28 0" edgeMode="duplicate"/>
-    </filter>
-  </svg>
-  <div class="hero-bg"><div class="hero-blur"><div class="hero-img"></div></div></div>
+  <div class="hero-bg"><div class="hero-img"></div></div>
   <button class="menu-btn" aria-label="Open menu">
     <span></span>
     <span></span>
