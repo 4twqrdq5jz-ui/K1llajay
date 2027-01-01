@@ -594,6 +594,7 @@
         <div class="form-grid">
           <input id="albumTitle" type="text" placeholder="Album Title" />
           <input id="albumArtist" type="text" placeholder="Album Artist" />
+          <input id="albumReleaseDate" type="date" aria-label="Album release date" title="Album release date" />
         </div>
         <div class="cover-card" id="albumCoverCard">
           <div class="field-note">Album cover</div>
@@ -722,12 +723,13 @@
     function updateAlbum() {
       const title = document.getElementById('albumTitle').value.trim();
       const artist = document.getElementById('albumArtist').value.trim() || 'Jae Laurent';
+      const releaseDate = document.getElementById('albumReleaseDate').value;
       if (!title) return alert('Title required');
       // Gather all track credits for album credits
       tracksRef.once('value', snap => {
         const val = snap.val() || {};
         let allCredits = Object.values(val).map(t => t.credits).filter(Boolean).join('<br>');
-        const data = { title, credits: allCredits, artist, cover: albumCover.get() };
+        const data = { title, credits: allCredits, artist, releaseDate, cover: albumCover.get() };
         albumRef.set(data).then(() => {
           albumCover.status.textContent = 'Album published.';
         }).catch(error => {
@@ -943,6 +945,7 @@
       const data = snap.val() || {};
       document.getElementById('albumTitle').value = data.title || '';
       document.getElementById('albumArtist').value = data.artist || '';
+      document.getElementById('albumReleaseDate').value = data.releaseDate || '';
       albumCover.set(data.cover);
     });
 

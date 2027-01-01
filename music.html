@@ -190,6 +190,16 @@ body.menu-open .menu-btn { visibility: hidden; }
   line-height: 1;
 }
 
+.album-release,
+.single-release {
+  color: rgba(255,255,255,0.65);
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+.album-release { font-size: 14px; }
+.album-release:empty { display: none; }
+.single-release { font-size: 11px; margin-top: -4px; }
+
 .album-artist {
   font-size: clamp(20px, 2.2vw, 28px);
   line-height: 1.05;
@@ -403,6 +413,7 @@ body.menu-open .menu-btn { visibility: hidden; }
               <h1 id="album-label" class="album-label"></h1>
               <button class="album-title-toggle" id="albumToggle" aria-label="Toggle album details" aria-expanded="true" type="button">▾</button>
             </div>
+            <div id="album-release" class="album-release"></div>
             <div id="album-artist" class="album-artist"></div>
           </div>
           <div class="album-data-grid">
@@ -482,6 +493,8 @@ body.menu-open .menu-btn { visibility: hidden; }
       if (labelEl) labelEl.textContent = albumData.title || '';
       if (artistEl) artistEl.textContent = albumData.artist || '';
       if (pageArtistEl) pageArtistEl.textContent = albumData.artist || '';
+      const releaseEl = document.getElementById('album-release');
+      if (releaseEl) releaseEl.textContent = formatReleaseDate(albumData.releaseDate);
 
       const coverEl = document.querySelector('.album-cover img');
       if (coverEl && albumData.cover && coverEl.getAttribute('src') !== albumData.cover) {
@@ -497,6 +510,11 @@ body.menu-open .menu-btn { visibility: hidden; }
       const parts = dateStr.split('-').map(Number);
       if (parts.length !== 3 || parts.some(Number.isNaN)) return null;
       return new Date(parts[0], parts[1] - 1, parts[2]);
+    }
+
+    function formatReleaseDate(dateStr) {
+      const date = parseLocalDate(dateStr);
+      return date ? date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '';
     }
 
     function shouldShowTrack(track) {
@@ -611,7 +629,10 @@ body.menu-open .menu-btn { visibility: hidden; }
       const grid = document.getElementById('singlesGrid');
       const card = document.getElementById('singlesCard');
       grid.replaceChildren();
-      const singles = trackKeys.map(key => trackData[key]).filter(track => track && track.single && track.cover);
+      // Oldest release first; singles without a release date go last.
+      const singles = trackKeys.map(key => trackData[key])
+        .filter(track => track && track.single && track.cover)
+        .sort((a, b) => (a.releaseDate || '9999').localeCompare(b.releaseDate || '9999'));
       singles.forEach(track => {
         const item = document.createElement('figure');
         item.className = 'single-item';
@@ -626,6 +647,13 @@ body.menu-open .menu-btn { visibility: hidden; }
         title.className = 'single-title';
         title.textContent = `${track.title || 'Untitled'}${track.explicit ? ' 🄴' : ''}`;
         item.append(cover, title);
+        const released = formatReleaseDate(track.releaseDate);
+        if (released) {
+          const date = document.createElement('div');
+          date.className = 'single-release';
+          date.textContent = released;
+          item.appendChild(date);
+        }
         grid.appendChild(item);
       });
       card.hidden = !singles.length;
