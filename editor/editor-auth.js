@@ -106,6 +106,8 @@
 
   function start() {
     firebase.auth().onAuthStateChanged(function (user) {
+      // Pages that call a signed-in backend (the store admin) listen for this.
+      window.dispatchEvent(new CustomEvent('editor-auth', { detail: { user: user } }));
       if (user) {
         gate.hidden = true;
         if (!signOutBtn) {

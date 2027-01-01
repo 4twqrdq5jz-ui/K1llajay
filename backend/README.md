@@ -79,6 +79,15 @@ The free plan sleeps after ~15 minutes of no visitors. The first page load after
 
 ---
 
+## Store Admin (editor/edit-store.html)
+
+The Store Admin page signs in with your editor account and shows every Printify product and the latest orders.
+
+- **Update products** pulls everything from Printify again, so new or edited products show on the store right away. Without it the store picks up changes within 5 minutes.
+- **Send to production** approves an order that is on hold in Printify. Printify then charges you and prints it.
+
+To turn it on, set `ADMIN_EMAILS` in Render → Environment to your editor sign-in email.
+
 ## Settings you can change (Render → Environment)
 
 | Setting | What it does |
@@ -86,4 +95,5 @@ The free plan sleeps after ~15 minutes of no visitors. The first page load after
 | `SHIPPING_RATE_CENTS` | Flat shipping charged at checkout. `799` = $7.99, `0` = free. |
 | `SHIPPING_COUNTRIES` | Countries customers can ship to, e.g. `US,CA,GB`. |
 | `AUTO_SEND_TO_PRODUCTION` | `true` sends paid orders straight to Printify production. Printify charges you when it produces an order. |
+| `ADMIN_EMAILS` | Editor sign-in emails (the same account you use for the other editors) allowed to use the Store Admin page. Comma-separated. The Store Admin stays locked until this is set. |
 | `PRINTIFY_SHOP_ID` | Only needed if your Printify account has more than one shop. |

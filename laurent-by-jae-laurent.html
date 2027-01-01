@@ -296,45 +296,35 @@ let colorImageMapping = {}; // Mapping of color names to image indices
 let printifyColors = {}; // Color name -> exact swatch hex from Printify (e.g. "#000000")
 
 /* ================= LOAD PRODUCTS ================= */
-async function initStore() {
-  // The free Render server sleeps when idle and can take ~30s to wake up
-  document.getElementById("products-grid").innerHTML =
-    `<p style="color: rgba(255,255,255,0.7); grid-column: 1/-1; text-align: center; padding: 20px;">LOADING PRODUCTS…</p>`;
+// Each backend answer is fetched once per visit; opening a product again, or one prefetched, is instant.
+const jsonRequests = new Map();
+function getJSON(url) {
+  if (!jsonRequests.has(url)) {
+    jsonRequests.set(url, fetch(url, { credentials: 'omit' }).then(async res => {
+      if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+      return res.json();
+    }).catch(error => {
+      jsonRequests.delete(url);
+      throw error;
+    }));
+  }
+  return jsonRequests.get(url);
+}
 
-  try {
-    // Fetch all shops with explicit headers
-    const shopsRes = await fetch(`${API}/shops`, {
-      method: 'GET',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      credentials: 'omit',
-      timeout: 10000
-    });
-    
-    if (!shopsRes.ok) {
-      throw new Error(`HTTP ${shopsRes.status}: ${shopsRes.statusText}`);
-    }
-    const shops = await shopsRes.json();
-    SHOP_ID = shops[0].id;
-    console.log("Shop ID:", SHOP_ID);
+// Product detail, options and color images, requested together instead of one after another.
+function prefetchProduct(id) {
+  if (!SHOP_ID) return;
+  const base = `${API}/product/${SHOP_ID}/${id}`;
+  [base, `${base}/options`, `${base}/color-images`].forEach(url => getJSON(url).catch(() => {}));
+}
 
-    // Fetch products for this shop
-    const productsRes = await fetch(`${API}/products/${SHOP_ID}`, {
-      method: 'GET',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      credentials: 'omit',
-      timeout: 10000
-    });
-    
-    if (!productsRes.ok) {
-      throw new Error(`HTTP ${productsRes.status}: ${productsRes.statusText}`);
-    }
-    const productsData = await productsRes.json();
-    
-    products = productsData.data.map(p => ({
+// The last product list is kept in the browser, so returning visitors see the store instantly
+// (even while the free Render server wakes up) and it updates once fresh data arrives.
+const STORE_CACHE_KEY = 'laurent-store-products';
+
+function applyStoreData(shopId, list) {
+  SHOP_ID = shopId;
+  products = list.map(p => ({
       id: p.id,
       name: p.title,
       price: p.variants[0]?.price / 100 || 0,
@@ -347,13 +337,50 @@ async function initStore() {
       options: p.options || [],
       tags: p.tags || []
     }));
+  renderProducts();
+}
 
+async function initStore() {
+  let shown = false;
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORE_CACHE_KEY) || 'null');
+    if (saved && saved.shopId && Array.isArray(saved.data) && saved.data.length) {
+      applyStoreData(saved.shopId, saved.data);
+      shown = true;
+    }
+  } catch (e) {}
+
+  if (!shown) {
+    // The free Render server sleeps when idle and can take ~30s to wake up
+    document.getElementById("products-grid").innerHTML =
+      `<p style="color: rgba(255,255,255,0.7); grid-column: 1/-1; text-align: center; padding: 20px;">LOADING PRODUCTS…</p>`;
+  }
+
+  try {
+    let shopId, list;
+    try {
+      // Shop and products in one request
+      const store = await getJSON(`${API}/store`);
+      shopId = store.shop.id;
+      list = store.data;
+    } catch (e) {
+      // Older backend without /store
+      const shops = await getJSON(`${API}/shops`);
+      shopId = shops[0].id;
+      list = (await getJSON(`${API}/products/${shopId}`)).data;
+    }
+
+    applyStoreData(shopId, list);
     console.log("Printify products loaded:", products.length);
-    
-    renderProducts();
+    try { localStorage.setItem(STORE_CACHE_KEY, JSON.stringify({ shopId, data: list })); } catch (e) {}
+
+    // Load each product's details in the background so opening one doesn't wait
+    const idle = window.requestIdleCallback || (fn => setTimeout(fn, 1500));
+    idle(() => products.slice(0, 12).forEach(p => prefetchProduct(p.id)));
   } catch (error) {
     console.error("Failed to load products:", error);
-    
+    if (shown) return; // keep showing the saved products
+
     // Visitors get a plain message; setup hints only show when testing on your own computer
     const helpText = IS_LOCAL
       ? `<br><small>Is the backend running? <code>cd backend && npm start</code> (${API})<br>${error.message}</small>`
@@ -543,16 +570,10 @@ async function openProductModal(id) {
     renderProductImages([selectedProduct.image]);
   }
 
-  // Fetch full product data from Printify API
+  // Fetch full product data from Printify API (options and color images start loading at the same time)
+  prefetchProduct(id);
   try {
-    console.log(`Fetching product from: ${API}/product/${SHOP_ID}/${id}`);
-    const response = await fetch(`${API}/product/${SHOP_ID}/${id}`);
-    
-    if (!response.ok) {
-      throw new Error(`API returned status ${response.status}: ${response.statusText}`);
-    }
-    
-    const fullProduct = await response.json();
+    const fullProduct = await getJSON(`${API}/product/${SHOP_ID}/${id}`);
     console.log("Full product from API:", fullProduct);
     
     // Extract all images from the product
@@ -610,17 +631,10 @@ async function renderProductOptions(product) {
   // First, try to fetch filtered options from backend
   let enabledVariants = [];
   try {
-    console.log(`Fetching filtered options from: ${API}/product/${SHOP_ID}/${product.id}/options`);
-    const optionsRes = await fetch(`${API}/product/${SHOP_ID}/${product.id}/options`);
-    
-    if (optionsRes.ok) {
-      const optionsData = await optionsRes.json();
-      console.log("Options data:", optionsData);
-      
-      if (optionsData.allVariants && Array.isArray(optionsData.allVariants)) {
-        enabledVariants = optionsData.allVariants;
-        console.log(`✓ Loaded ${enabledVariants.length} enabled variants (out of ${optionsData.totalVariants} total)`);
-      }
+    const optionsData = await getJSON(`${API}/product/${SHOP_ID}/${product.id}/options`);
+    if (optionsData.allVariants && Array.isArray(optionsData.allVariants)) {
+      enabledVariants = optionsData.allVariants;
+      console.log(`✓ Loaded ${enabledVariants.length} enabled variants (out of ${optionsData.totalVariants} total)`);
     }
   } catch (error) {
     console.error("Failed to fetch filtered options:", error);
@@ -686,22 +700,13 @@ async function renderProductOptions(product) {
 
   // Fetch color-to-images mapping
   try {
-    console.log(`Fetching color-images mapping from: ${API}/product/${SHOP_ID}/${product.id}/color-images`);
-    const colorImagesRes = await fetch(`${API}/product/${SHOP_ID}/${product.id}/color-images`);
-    
-    if (colorImagesRes.ok) {
-      const colorImagesData = await colorImagesRes.json();
-      console.log("Color-images mapping:", colorImagesData);
-      
-      if (colorImagesData.images && Array.isArray(colorImagesData.images)) {
-        allProductImages = colorImagesData.images;
-        console.log(`✓ Loaded ${allProductImages.length} product images`);
-      }
-      
-      if (colorImagesData.colorImageMapping) {
-        colorImageMapping = colorImagesData.colorImageMapping;
-        console.log("✓ Color-to-image mapping loaded");
-      }
+    const colorImagesData = await getJSON(`${API}/product/${SHOP_ID}/${product.id}/color-images`);
+    if (colorImagesData.images && Array.isArray(colorImagesData.images)) {
+      allProductImages = colorImagesData.images;
+      console.log(`✓ Loaded ${allProductImages.length} product images`);
+    }
+    if (colorImagesData.colorImageMapping) {
+      colorImageMapping = colorImagesData.colorImageMapping;
     }
   } catch (error) {
     console.error("Failed to fetch color-images mapping:", error);

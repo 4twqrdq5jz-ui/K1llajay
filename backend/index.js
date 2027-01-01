@@ -57,18 +57,35 @@ async function printify(path, options = {}) {
   return body;
 }
 
-// Small in-memory cache so page views don't hit Printify's rate limits
+/* In-memory cache, stale-while-revalidate: once something is loaded it is always answered from memory
+   right away. After ttlMs it is reloaded from Printify in the background, so no visitor waits on Printify. */
 const cache = new Map();
 async function cached(key, ttlMs, load) {
   const hit = cache.get(key);
-  if (hit && hit.expires > Date.now()) return hit.value;
-  const value = await load();
-  cache.set(key, { value, expires: Date.now() + ttlMs });
-  return value;
+  const refresh = () => {
+    if (hit?.pending) return hit.pending;
+    const pending = load().then((value) => {
+      cache.set(key, { value, expires: Date.now() + ttlMs });
+      return value;
+    }).catch((e) => {
+      const entry = cache.get(key);
+      if (entry) delete entry.pending;
+      throw e;
+    });
+    cache.set(key, { ...(hit || {}), pending });
+    return pending;
+  };
+  if (hit && "value" in hit) {
+    if (hit.expires <= Date.now()) refresh().catch((e) => console.error(`Background refresh of ${key} failed:`, e.message));
+    return hit.value;
+  }
+  return hit?.pending || refresh();
 }
 
+const PRODUCTS_TTL = 5 * 60_000;
+
 async function getShop() {
-  return cached("shop", 10 * 60_000, async () => {
+  return cached("shop", 60 * 60_000, async () => {
     const shops = await printify("/shops.json");
     const wanted = process.env.PRINTIFY_SHOP_ID;
     const shop = wanted ? shops.find((s) => String(s.id) === String(wanted)) : shops[0];
@@ -77,24 +94,84 @@ async function getShop() {
   });
 }
 
-async function getProducts() {
-  const shop = await getShop();
-  return cached("products", 60_000, async () => {
-    const all = [];
-    for (let page = 1; ; page++) {
-      const res = await printify(`/shops/${shop.id}/products.json?limit=50&page=${page}`);
-      all.push(...(res.data || []));
-      if (!res.last_page || page >= res.last_page) break;
-    }
-    return all.filter((p) => p.visible !== false);
-  });
+// Printify products carry print files and mockup settings the store never uses; dropping them
+// makes the product list several times smaller.
+function slimProduct(p) {
+  return {
+    id: p.id,
+    title: p.title,
+    description: p.description || "",
+    tags: p.tags || [],
+    options: p.options || [],
+    visible: p.visible !== false,
+    updated_at: p.updated_at,
+    images: (p.images || []).map((img) => ({ src: img.src, variant_ids: img.variant_ids || [], is_default: !!img.is_default })),
+    variants: (p.variants || []).map((v) => ({
+      id: v.id, title: v.title, price: v.price, options: v.options,
+      is_enabled: v.is_enabled, is_available: v.is_available,
+    })),
+  };
 }
+
+// Every product in the shop, hidden ones included. One Printify call per 50 products; each product
+// also goes into its own cache entry so opening it needs no extra Printify call.
+async function loadAllProducts() {
+  const shop = await getShop();
+  const all = [];
+  for (let page = 1; ; page++) {
+    const res = await printify(`/shops/${shop.id}/products.json?limit=50&page=${page}`);
+    all.push(...(res.data || []).map(slimProduct));
+    if (!res.last_page || page >= res.last_page) break;
+  }
+  for (const p of all) cache.set(`product:${p.id}`, { value: p, expires: Date.now() + PRODUCTS_TTL });
+  return all;
+}
+
+const getAllProducts = () => cached("products", PRODUCTS_TTL, loadAllProducts);
+const getProducts = async () => (await getAllProducts()).filter((p) => p.visible);
 
 async function getProduct(productId) {
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(productId)) throw new HttpError(400, "Invalid product id");
   const shop = await getShop();
-  return cached(`product:${productId}`, 60_000, () =>
-    printify(`/shops/${shop.id}/products/${productId}.json`));
+  return cached(`product:${productId}`, PRODUCTS_TTL, async () =>
+    slimProduct(await printify(`/shops/${shop.id}/products/${productId}.json`)));
+}
+
+// Drops everything cached from Printify and loads the product list again right now.
+async function refreshProducts() {
+  for (const key of [...cache.keys()]) if (key === "products" || key.startsWith("product:")) cache.delete(key);
+  return getAllProducts();
+}
+
+/* ================= ADMIN SIGN-IN =================
+   The store admin page signs in with the same Firebase account as the other editors and sends its ID token.
+   Google checks the token; ADMIN_EMAILS (comma-separated) says which accounts may use the admin routes. */
+// The main site's public Firebase web key (already in the site's pages); it only names the project.
+const FIREBASE_API_KEY = process.env.FIREBASE_API_KEY || "AIzaSyDQwlDjIGA2whvBDhOeLrnseQB4EoP7EcA";
+const ADMIN_EMAILS = (process.env.ADMIN_EMAILS || "")
+  .split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+const verifiedTokens = new Map(); // token -> { email, expires }
+
+async function requireAdmin(req) {
+  if (!ADMIN_EMAILS.length) throw new HttpError(503, "Store admin is not set up: add ADMIN_EMAILS in Render");
+  const token = (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
+  if (!token) throw new HttpError(401, "Sign in first");
+
+  let hit = verifiedTokens.get(token);
+  if (!hit || hit.expires < Date.now()) {
+    const res = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${FIREBASE_API_KEY}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ idToken: token }),
+    });
+    const body = await res.json().catch(() => ({}));
+    const email = res.ok ? body.users?.[0]?.email?.toLowerCase() : null;
+    if (!email) throw new HttpError(401, "Sign-in expired. Refresh the page and sign in again.");
+    hit = { email, expires: Date.now() + 5 * 60_000 };
+    verifiedTokens.set(token, hit);
+    if (verifiedTokens.size > 100) verifiedTokens.delete(verifiedTokens.keys().next().value);
+  }
+  if (!ADMIN_EMAILS.includes(hit.email)) throw new HttpError(403, "This account can't manage the store");
 }
 
 // Variant titles look like "M / Black"
@@ -131,7 +208,7 @@ app.use((req, res, next) => {
     res.setHeader("Access-Control-Allow-Origin", origin);
     res.setHeader("Vary", "Origin");
     res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-    res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
   }
   if (req.method === "OPTIONS") return res.sendStatus(204);
   next();
@@ -174,6 +251,12 @@ app.get("/shops", route(async (req, res) => {
 app.get("/products/:shopId", route(async (req, res) => {
   await checkShop(req);
   res.json({ data: await getProducts() });
+}));
+
+// Shop and products in one request, so the store page needs one round trip instead of two.
+app.get("/store", route(async (req, res) => {
+  const [shop, products] = await Promise.all([getShop(), getProducts()]);
+  res.json({ shop, data: products });
 }));
 
 app.get("/product/:shopId/:productId", route(async (req, res) => {
@@ -372,6 +455,87 @@ async function fulfillOrder(sessionId) {
   }
 }
 
+/* ================= STORE ADMIN (editor/edit-store.html) ================= */
+const adminRoute = (handler) => route(async (req, res) => {
+  await requireAdmin(req);
+  await handler(req, res);
+});
+
+function adminProductSummary(p) {
+  const enabled = enabledVariants(p);
+  const prices = enabled.map((v) => v.price).filter((n) => Number.isFinite(n));
+  const colors = new Set(enabled.map((v) => splitVariantTitle(v.title)?.color).filter(Boolean));
+  return {
+    id: p.id,
+    title: p.title,
+    description: p.description,
+    tags: p.tags,
+    visible: p.visible,
+    updated_at: p.updated_at,
+    image: (p.images.find((img) => img.is_default) || p.images[0])?.src || "",
+    images: p.images.length,
+    variants: enabled.length,
+    colors: colors.size,
+    min_price: prices.length ? Math.min(...prices) : 0,
+    max_price: prices.length ? Math.max(...prices) : 0,
+  };
+}
+
+// Every product, hidden ones included, as the store currently has it cached.
+app.get("/admin/products", adminRoute(async (req, res) => {
+  const all = await getAllProducts();
+  res.json({ data: all.map(adminProductSummary), cached_until: cache.get("products")?.expires || null });
+}));
+
+// "Update products": pull everything from Printify again so the store shows changes right away.
+app.post("/admin/refresh", adminRoute(async (req, res) => {
+  const all = await refreshProducts();
+  console.log(`Products refreshed from Printify: ${all.length}`);
+  res.json({ data: all.map(adminProductSummary), refreshed_at: new Date().toISOString() });
+}));
+
+app.get("/admin/orders", adminRoute(async (req, res) => {
+  const shop = await getShop();
+  const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+  const result = await printify(`/shops/${shop.id}/orders.json?limit=20&page=${page}`);
+  res.json({
+    page,
+    last_page: result.last_page || 1,
+    data: (result.data || []).map((o) => ({
+      id: o.id,
+      label: o.label || "",
+      status: o.status,
+      created_at: o.created_at,
+      total_price: o.total_price || 0,
+      total_shipping: o.total_shipping || 0,
+      customer: [o.address_to?.first_name, o.address_to?.last_name].filter((s) => s && s !== "-").join(" "),
+      email: o.address_to?.email || "",
+      city: [o.address_to?.city, o.address_to?.region, o.address_to?.country].filter(Boolean).join(", "),
+      items: (o.line_items || []).map((li) => ({
+        title: li.metadata?.title || li.product_id,
+        variant: li.metadata?.variant_label || "",
+        quantity: li.quantity,
+        status: li.status,
+      })),
+    })),
+  });
+}));
+
+// Orders wait "on-hold" in Printify until approved (AUTO_SEND_TO_PRODUCTION=false); this approves one.
+app.post("/admin/orders/:orderId/send", adminRoute(async (req, res) => {
+  if (!/^[A-Za-z0-9]{1,64}$/.test(req.params.orderId)) throw new HttpError(400, "Invalid order id");
+  const shop = await getShop();
+  await printify(`/shops/${shop.id}/orders/${req.params.orderId}/send_to_production.json`, { method: "POST" });
+  console.log(`Printify order ${req.params.orderId} sent to production from the store admin`);
+  res.json({ ok: true });
+}));
+
 app.use((req, res) => res.status(404).json({ error: "Not found" }));
 
-app.listen(PORT, "0.0.0.0", () => console.log(`Store backend running on port ${PORT}`));
+app.listen(PORT, "0.0.0.0", () => {
+  console.log(`Store backend running on port ${PORT}`);
+  // Load the products as soon as the server wakes, so the first visitor doesn't also wait on Printify
+  if (PRINTIFY_API_KEY) getAllProducts().then(
+    (all) => console.log(`Products loaded: ${all.length}`),
+    (e) => console.error("Initial product load failed:", e.message));
+});
