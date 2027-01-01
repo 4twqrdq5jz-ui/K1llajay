@@ -82,7 +82,7 @@
     on('blackHistoryMonth', '[data-fx-bbd]', 'border-color:var(--fx-bbd-g)!important'),
 
     /* Pride: yellow text -> rainbow, other yellow -> red */
-    on('prideMonth', ':is([data-fx-yt]:not([data-fx-hasbg]), ' + TITLES + ')', 'background-image:' + RAINBOW + '!important;-webkit-background-clip:text!important;background-clip:text!important;color:transparent!important;-webkit-text-fill-color:transparent!important'),
+    on('prideMonth', ':is([data-fx-yt][data-fx-text]:not([data-fx-hasbg]), ' + TITLES + ')', 'background-image:' + RAINBOW + '!important;-webkit-background-clip:text!important;background-clip:text!important;color:transparent!important;-webkit-text-fill-color:transparent!important'),
     on('prideMonth', '[data-fx-yt][data-fx-hasbg]', 'color:#e40303!important'),
     on('prideMonth', '[data-fx-yt] :not([data-fx-yt])', '-webkit-text-fill-color:currentcolor'),
     on('prideMonth', '[data-fx-yb]', 'background-color:rgba(228,3,3,var(--fx-yb-a,1))!important'),
@@ -259,6 +259,15 @@
     return null;
   }
 
+  // True when the element itself holds visible text (not only child elements).
+  // Pride's rainbow text replaces the background, so it must never touch image layers like the hero photo.
+  function hasOwnText(el) {
+    for (var n = el.firstChild; n; n = n.nextSibling) {
+      if (n.nodeType === 3 && n.nodeValue.trim()) return true;
+    }
+    return false;
+  }
+
   // Read an element's original colours (called while the holiday recolouring is switched off).
   function readColors(el) {
     var style = getComputedStyle(el);
@@ -268,7 +277,8 @@
       text: parseColor(style.color),
       bg: bg,
       border: borderColor(style),
-      hasBg: (bg && bg.a > 0.05) || style.backgroundImage !== 'none'
+      hasBg: (bg && bg.a > 0.05) || style.backgroundImage !== 'none',
+      hasText: hasOwnText(el)
     };
   }
 
@@ -277,6 +287,7 @@
     if (isYellow(info.text)) {
       d.fxYt = '';
       if (info.hasBg) d.fxHasbg = '';
+      if (info.hasText) d.fxText = '';
     } else if (isBlue(info.text)) {
       d.fxBt = '';
       el.style.setProperty('--fx-bt-g', toGreen(info.text));
@@ -329,10 +340,17 @@
   // Firebase content arrives after load: scan new elements as they appear (ignoring our own effects).
   new MutationObserver(function (mutations) {
     if (!anyOn(RECOLOR_HOLIDAYS)) return;
+    var needScan = false;
     for (var i = 0; i < mutations.length; i++) {
       var t = mutations[i].target;
-      if (t.closest && !t.closest('.fx-layer, .fx-hero, .fx-bar')) { scheduleScan(); return; }
+      if (!t.closest || t.closest('.fx-layer, .fx-hero, .fx-bar')) continue;
+      needScan = true;
+      // Text filled in after the scan (e.g. the release title from Firebase): mark it as text now.
+      if (t.dataset && t.dataset.fxYt !== undefined && t.dataset.fxText === undefined && hasOwnText(t)) {
+        t.dataset.fxText = '';
+      }
     }
+    if (needScan) scheduleScan();
   }).observe(document.body, { childList: true, subtree: true });
 
   /* ---------- Homepage hero decorations ---------- */
