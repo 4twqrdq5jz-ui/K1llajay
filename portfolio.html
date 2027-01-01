@@ -439,6 +439,13 @@ body {
       
       modal.classList.add("open");
       modalImg.src = e.target.dataset.full || e.target.src;
+      // Photos stored in Firestore: show the thumbnail first, then the full-size copy once it loads.
+      const fullFile = e.target.dataset.fullFile;
+      if (fullFile && window.FirestoreFiles) {
+        FirestoreFiles.url(fullFile).then(url => {
+          if (modal.classList.contains("open")) modalImg.src = url;
+        }).catch(() => {});
+      }
     }
   });
 
@@ -489,6 +496,7 @@ body {
 
   <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-database-compat.js"></script>
+  <script src="firestore-files.js"></script>
   <script>
   /* === FIREBASE PHOTOS ===
      Firebase is the photo list. Photos that also exist in the images folder use that local file as the
@@ -505,24 +513,46 @@ body {
 
   // Storage files are named like "1751843306904-IMG_3457.JPEG"; the folder copy is "images/IMG_3457_Original.jpeg".
   function localThumbnail(imageUrl) {
+    if (!imageUrl) return null;
     const path = decodeURIComponent((imageUrl.split('/o/')[1] || '').split('?')[0]);
     const match = path.match(/(IMG_\d+)\.[a-z]+$/i);
     return match ? `images/${match[1].toUpperCase()}_Original.jpeg` : null;
   }
 
+  // Firestore photos download only when they scroll near the screen.
+  const firestoreLoader = 'IntersectionObserver' in window ? new IntersectionObserver(entries => {
+    entries.forEach(entry => {
+      if (!entry.isIntersecting) return;
+      firestoreLoader.unobserve(entry.target);
+      loadFirestoreThumb(entry.target);
+    });
+  }, { rootMargin: '400px' }) : null;
+
+  function loadFirestoreThumb(img) {
+    FirestoreFiles.url(img.dataset.thumbFile).then(url => { img.src = url; }).catch(() => {});
+  }
+
   firebase.database().ref('portfolio').on('value', snap => {
     const photos = Object.values(snap.val() || {})
-      .filter(item => item && item.imageUrl)
+      .filter(item => item && (item.imageUrl || item.imageFileId))
       .sort((a, b) => (b.uploadedAt || b.timestamp || 0) - (a.uploadedAt || a.timestamp || 0));
     const fragment = document.createDocumentFragment();
     photos.forEach(item => {
       const div = document.createElement('div');
       div.className = 'grid-item';
       const img = document.createElement('img');
-      const thumb = localThumbnail(item.imageUrl);
-      img.src = thumb || item.imageUrl;
-      if (thumb) img.onerror = () => { img.onerror = null; img.src = item.imageUrl; };
-      img.dataset.full = item.imageUrl;
+      if (item.imageUrl) {
+        const thumb = localThumbnail(item.imageUrl);
+        img.src = thumb || item.imageUrl;
+        if (thumb) img.onerror = () => { img.onerror = null; img.src = item.imageUrl; };
+        img.dataset.full = item.imageUrl;
+      } else {
+        img.dataset.thumbFile = item.thumbFileId || item.imageFileId;
+        img.style.minHeight = '240px'; // placeholder height so lazy loading works before the photo arrives
+        img.addEventListener('load', () => { img.style.minHeight = ''; }, { once: true });
+        img.dataset.fullFile = item.imageFileId;
+        if (firestoreLoader) firestoreLoader.observe(img); else loadFirestoreThumb(img);
+      }
       img.alt = item.title || 'Portfolio image';
       img.loading = 'lazy';
       div.appendChild(img);

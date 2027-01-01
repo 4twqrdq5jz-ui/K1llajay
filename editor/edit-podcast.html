@@ -494,7 +494,8 @@
 
   <!-- Firebase -->
   <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-storage-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-firestore-compat.js"></script>
+  <script src="../firestore-files.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-database-compat.js"></script>
   <script>
     const firebaseConfig = {
@@ -507,7 +508,6 @@
       appId: "1:799554641103:web:f23b774cbb08e03aebebba"
     };
     firebase.initializeApp(firebaseConfig);
-    const storage = firebase.storage();
     const db = firebase.database();
 
     const coverInput = document.getElementById('coverImageFile');
@@ -568,20 +568,24 @@
       }
 
       progress.style.display = 'block';
-      status.textContent = 'Uploading...';
+      progress.value = 0;
+      status.textContent = 'Uploading audio...';
 
       try {
-        // Upload audio
-        const audioRef = storage.ref(`podcasts/audio/${Date.now()}_${audioFile.name}`);
-        await audioRef.put(audioFile);
-        const audioURL = await audioRef.getDownloadURL();
+        // Files go to Firestore (see firestore-files.js); the episode keeps their file ids.
+        const audioFileId = await FirestoreFiles.upload(audioFile, {
+          name: audioFile.name,
+          onProgress: done => {
+            progress.value = done * 100;
+            status.textContent = `Uploading audio... ${Math.round(done * 100)}%`;
+          }
+        });
 
-        // Upload cover if exists
-        let coverURL = '';
+        let coverFileId = null;
         if (coverFile) {
-          const coverRef = storage.ref(`podcasts/covers/${Date.now()}_${coverFile.name}`);
-          await coverRef.put(coverFile);
-          coverURL = await coverRef.getDownloadURL();
+          status.textContent = 'Uploading cover...';
+          const cover = await FirestoreFiles.shrinkImage(coverFile, 1200, 0.85);
+          coverFileId = await FirestoreFiles.upload(cover, { name: coverFile.name });
         }
 
         // Save to database
@@ -592,8 +596,8 @@
           releaseDate,
           season,
           youtubeURL: youtubeURL || null,
-          audioURL,
-          coverURL: coverURL || null,
+          audioFileId,
+          coverFileId,
           uploadedAt: Date.now()
         });
 
@@ -603,7 +607,7 @@
         audioPreview.style.display = 'none';
       } catch (err) {
         console.error(err);
-        status.textContent = 'Upload failed!';
+        status.textContent = `Upload failed: ${err.message}`;
       } finally {
         progress.style.display = 'none';
       }
@@ -625,8 +629,8 @@
         card.className = 'episode-item';
         
         const thumbnail = seasonThumbnails[ep.season] || ep.coverURL;
-        const coverHtml = thumbnail
-          ? `<img src="${thumbnail}" class="release-cover" alt="${ep.episodeTitle}"/>`
+        const coverHtml = (thumbnail || ep.coverFileId)
+          ? `<img src="${thumbnail || ''}" class="release-cover" alt="${ep.episodeTitle}"/>`
           : `<div class="release-cover" style="background:#222;display:flex;align-items:center;justify-content:center;"><div style="opacity:0.4;text-align:center;font-size:11px;">No Cover</div></div>`;
 
         const youtubeHtml = ep.youtubeURL 
@@ -648,8 +652,34 @@
         if (coverImg && ep.coverURL && thumbnail !== ep.coverURL) {
           coverImg.onerror = () => { coverImg.onerror = null; coverImg.src = ep.coverURL; };
         }
+        if (coverImg && !thumbnail && ep.coverFileId) {
+          FirestoreFiles.url(ep.coverFileId).then(url => { coverImg.src = url; }).catch(() => {});
+        }
         const audio = card.querySelector('audio');
-        audio.src = ep.audioURL;
+        if (ep.audioURL) {
+          audio.src = ep.audioURL;
+        } else if (ep.audioFileId) {
+          // Audio can be large: only download it from Firestore when asked.
+          audio.style.display = 'none';
+          const loadBtn = document.createElement('button');
+          loadBtn.type = 'button';
+          loadBtn.className = 'primary-btn';
+          loadBtn.textContent = 'Load audio';
+          loadBtn.style.margin = '12px 0';
+          loadBtn.onclick = () => {
+            loadBtn.disabled = true;
+            loadBtn.textContent = 'Loading audio...';
+            FirestoreFiles.url(ep.audioFileId).then(url => {
+              audio.src = url;
+              audio.style.display = '';
+              loadBtn.remove();
+            }).catch(error => {
+              loadBtn.disabled = false;
+              loadBtn.textContent = `Could not load audio: ${error.message}`;
+            });
+          };
+          audio.after(loadBtn);
+        }
         list.appendChild(card);
       });
       if (!Object.keys(data).length) {

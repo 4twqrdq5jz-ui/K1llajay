@@ -441,7 +441,8 @@
   </div>
 
   <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-storage-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-firestore-compat.js"></script>
+  <script src="../firestore-files.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-database-compat.js"></script>
   <script>
     const firebaseConfig = {
@@ -454,7 +455,6 @@
       appId: "1:799554641103:web:f23b774cbb08e03aebebba"
     };
     firebase.initializeApp(firebaseConfig);
-    const storage = firebase.storage();
     const db = firebase.database();
 
     const imageInput = document.getElementById('imageInput');
@@ -517,30 +517,39 @@
       status.textContent = 'Uploading...';
       uploadBtn.disabled = true;
 
-      for (let i = 0; i < queue.length; i++) {
-        const item = queue[i];
-        const timestamp = Date.now();
-        const safeName = item.title.trim() || 'image';
-        const fileName = `nature_${timestamp}_${safeName.replace(/[^a-zA-Z0-9-]/g, '_')}.jpg`;
-        const ref = storage.ref(`portfolio/${fileName}`);
+      try {
+        for (let i = 0; i < queue.length; i++) {
+          const item = queue[i];
+          const timestamp = Date.now();
+          status.textContent = `Uploading ${i + 1} of ${queue.length}...`;
 
-        const task = ref.put(item.file);
-        task.on('state_changed',
-          snap => progress.value = (snap.bytesTransferred / snap.totalBytes) * 100
-        );
+          // Photos go to Firestore (see firestore-files.js): a full-size copy for the modal
+          // and a small thumbnail for the grid.
+          const full = await FirestoreFiles.shrinkImage(item.file, 2400, 0.88);
+          const imageFileId = await FirestoreFiles.upload(full, {
+            name: item.file.name,
+            onProgress: done => { progress.value = ((i + done * 0.9) / queue.length) * 100; }
+          });
+          const thumb = await FirestoreFiles.shrinkImage(item.file, 700, 0.8);
+          const thumbFileId = await FirestoreFiles.upload(thumb, { name: 'thumb-' + item.file.name });
+          progress.value = ((i + 1) / queue.length) * 100;
 
-        await task;
-        const imageUrl = await ref.getDownloadURL();
-
-        await db.ref('portfolio').push({
-          imageUrl,
-          title: item.title.trim() || null,
-          originalName: item.file.name,
-          uploadedAt: timestamp
-        });
-
-        status.textContent = `Uploaded ${i+1} of ${queue.length}`;
+          await db.ref('portfolio').push({
+            imageFileId,
+            thumbFileId,
+            title: item.title.trim() || null,
+            originalName: item.file.name,
+            uploadedAt: timestamp
+          });
+        }
+      } catch (error) {
+        console.error(error);
+        status.textContent = `Upload failed: ${error.message}`;
+        progress.style.display = 'none';
+        uploadBtn.disabled = false;
+        return;
       }
+      uploadBtn.disabled = false;
 
       status.textContent = 'All images uploaded!';
       progress.style.display = 'none';
@@ -552,6 +561,7 @@
 
     // Same as the live portfolio page: photos that also exist in the images folder use that file as the thumbnail.
     function localThumbnail(imageUrl) {
+      if (!imageUrl) return null;
       const path = decodeURIComponent((imageUrl.split('/o/')[1] || '').split('?')[0]);
       const match = path.match(/(IMG_\d+)\.[a-z]+$/i);
       return match ? `../images/${match[1].toUpperCase()}_Original.jpeg` : null;
@@ -568,9 +578,13 @@
         </div>
       `;
       const img = div.querySelector('img');
-      const thumb = localThumbnail(item.imageUrl);
-      img.src = thumb || item.imageUrl;
-      if (thumb) img.onerror = () => { img.onerror = null; img.src = item.imageUrl; };
+      if (item.imageUrl) {
+        const thumb = localThumbnail(item.imageUrl);
+        img.src = thumb || item.imageUrl;
+        if (thumb) img.onerror = () => { img.onerror = null; img.src = item.imageUrl; };
+      } else {
+        FirestoreFiles.url(item.thumbFileId || item.imageFileId).then(url => { img.src = url; }).catch(() => {});
+      }
       div.querySelector('strong').textContent = item.title || 'Untitled';
       div.querySelector('small').textContent = item.originalName || '';
       return div;
@@ -582,7 +596,7 @@
       recentListenerAttached = true;
       db.ref('portfolio').on('value', snap => {
         const items = Object.values(snap.val() || {})
-          .filter(item => item && item.imageUrl)
+          .filter(item => item && (item.imageUrl || item.imageFileId))
           .sort((a, b) => (b.uploadedAt || b.timestamp || 0) - (a.uploadedAt || a.timestamp || 0));
         imageList.innerHTML = '';
         items.forEach(item => imageList.appendChild(renderImageCard(item)));
