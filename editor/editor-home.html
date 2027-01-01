@@ -134,15 +134,28 @@
       holidayStatus.textContent = `Could not load holiday settings: ${error.message}`;
     });
 
+    // Only one holiday at a time: turning one on turns every other one off in the same save.
     holidayInputs.forEach(input => {
       input.addEventListener('change', () => {
         const name = input.closest('label').querySelector('strong').textContent;
+        const settings = {};
+        holidayInputs.forEach(other => {
+          const isThisOne = other === input;
+          settings[other.dataset.holiday] = isThisOne && input.checked;
+          if (!isThisOne) other.checked = false;
+        });
         holidayStatus.textContent = 'Saving...';
-        holidaysRef.child(input.dataset.holiday).set(input.checked).then(() => {
-          holidayStatus.textContent = `${name} effects ${input.checked ? 'on' : 'off'} — live on the site.`;
+        holidaysRef.set(settings).then(() => {
+          holidayStatus.textContent = input.checked
+            ? `${name} effects on — every other holiday is off. Live on the site.`
+            : `${name} effects off — live on the site.`;
         }).catch(error => {
-          input.checked = !input.checked;
           holidayStatus.textContent = `Could not save: ${error.message}`;
+          // Put the checkboxes back to what's actually saved.
+          holidaysRef.once('value').then(snap => {
+            const saved = snap.val() || {};
+            holidayInputs.forEach(box => { box.checked = Boolean(saved[box.dataset.holiday]); });
+          });
         });
       });
     });

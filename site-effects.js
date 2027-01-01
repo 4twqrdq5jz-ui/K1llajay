@@ -9,7 +9,7 @@
        Pride Month          yellow text -> rainbow, other yellow -> red
        4th of July          yellow -> red (white inside blue cards), blue -> royal blue
        Halloween            yellow -> orange, glow on the JAE LAURENT title only
-       Christmas            yellow -> red, blue -> white, white text -> green
+       Christmas            yellow -> red (green inside cards), blue -> white, white text -> green
    - Homepage hero (index.html): turkey (Thanksgiving), bunny (Easter) or garland (Christmas) along the bottom. */
 (function () {
   var HOLIDAYS_URL = 'https://mainsite-eb919-default-rtdb.firebaseio.com/homepage/holidays.json';
@@ -63,6 +63,11 @@
     '.fx-light{position:absolute;width:7px;height:7px;border-radius:50%;background:#ffd98a;box-shadow:0 0 6px 2px rgba(255,200,90,.85);animation:fx-twinkle 2.4s ease-in-out infinite}',
     '@keyframes fx-twinkle{0%,100%{opacity:1}50%{opacity:.35}}',
     '.fx-bow{position:absolute;bottom:0;width:60px;height:80px;transform:translateX(-50%);filter:drop-shadow(0 3px 3px rgba(0,0,0,.4))}',
+    '.fx-bar{position:absolute;left:0;right:0;bottom:-20px;height:40px;pointer-events:none;z-index:1}',
+    '.fx-bar .fx-garland{bottom:0;height:40px;background-size:75px 40px}',
+    '.fx-bar .fx-light{width:5px;height:5px}',
+    '.fx-bar .fx-bow{width:36px;height:48px;bottom:-6px}',
+    '.fx-bar .fx-bow svg{width:36px;height:48px}',
 
     /* Stripes under the banners */
     on('blackHistoryMonth', ':is(' + BANNERS + ')', 'border-bottom:5px solid transparent!important;border-image:linear-gradient(90deg,#d21034 0 33.3%,#111 33.3% 66.6%,#008a3e 66.6%) 1!important'),
@@ -100,6 +105,7 @@
 
     /* Christmas: yellow -> red, blue -> white, white text -> green, glow on the title only */
     on('christmas', '[data-fx-yt]', 'color:' + XMAS_RED + '!important'),
+    on('christmas', ':is([data-fx-bb] [data-fx-yt], [data-fx-bb][data-fx-yt])', 'color:' + XMAS_GREEN + '!important'),
     on('christmas', '[data-fx-yb]', 'background-color:rgba(212,42,42,var(--fx-yb-a,1))!important'),
     on('christmas', '[data-fx-ybd]', 'border-color:' + XMAS_RED + '!important'),
     on('christmas', '[data-fx-bt]', 'color:#ffffff!important'),
@@ -302,7 +308,7 @@
       var el = all[i];
       if (scanned.has(el)) continue;
       scanned.add(el);
-      if (!el.closest('.fx-layer, .fx-hero, script, style, svg')) pending.push(el);
+      if (!el.closest('.fx-layer, .fx-hero, .fx-bar, script, style, svg')) pending.push(el);
     }
     if (!pending.length) return;
 
@@ -325,7 +331,7 @@
     if (!anyOn(RECOLOR_HOLIDAYS)) return;
     for (var i = 0; i < mutations.length; i++) {
       var t = mutations[i].target;
-      if (t.closest && !t.closest('.fx-layer, .fx-hero')) { scheduleScan(); return; }
+      if (t.closest && !t.closest('.fx-layer, .fx-hero, .fx-bar')) { scheduleScan(); return; }
     }
   }).observe(document.body, { childList: true, subtree: true });
 
@@ -387,7 +393,7 @@
     '<circle cx="30" cy="56" r="2.6" fill="#9b7118"/>' +
     '</svg>';
 
-  function garland(key) {
+  function garland(key, small) {
     var g = document.createElement('div');
     g.className = 'fx-garland';
     g.dataset.fx = key;
@@ -398,11 +404,11 @@
       var light = document.createElement('span');
       light.className = 'fx-light';
       light.style.left = x.toFixed(0) + 'px';
-      light.style.top = (18 + Math.random() * 26).toFixed(0) + 'px';
+      light.style.top = (small ? 10 + Math.random() * 18 : 18 + Math.random() * 26).toFixed(0) + 'px';
       light.style.animationDelay = (-Math.random() * 2.4).toFixed(2) + 's';
       g.appendChild(light);
     }
-    var bows = Math.max(3, Math.round(width / 300));
+    var bows = Math.max(3, Math.round(width / (small ? 260 : 300)));
     for (var i = 0; i < bows; i++) {
       var bow = document.createElement('div');
       bow.className = 'fx-bow';
@@ -411,6 +417,22 @@
       g.appendChild(bow);
     }
     return g;
+  }
+
+  // Christmas garland along the bottom of every top bar.
+  function setBarGarlands(on) {
+    document.querySelectorAll('.top-bar, .compact-topbar').forEach(function (bar) {
+      var existing = bar.querySelector(':scope > .fx-bar');
+      if (on && !existing) {
+        var box = document.createElement('div');
+        box.className = 'fx-bar';
+        box.setAttribute('aria-hidden', 'true');
+        box.appendChild(garland('christmas', true));
+        bar.appendChild(box);
+      } else if (!on && existing) {
+        existing.remove();
+      }
+    });
   }
 
   function heroDecor(key) {
@@ -445,9 +467,11 @@
         }
         var decor = box && heroDecor(key);
         if (decor) box.appendChild(decor);
+        if (key === 'christmas') setBarGarlands(true);
       } else {
         layer.querySelectorAll('[data-fx="' + key + '"]').forEach(function (el) { el.remove(); });
         if (box) box.querySelectorAll('[data-fx="' + key + '"]').forEach(function (el) { el.remove(); });
+        if (key === 'christmas') setBarGarlands(false);
       }
     });
 
