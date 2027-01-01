@@ -724,7 +724,16 @@
       editing = i;
       document.getElementById('addUpdateBtn').textContent = 'Update Entry';
       updateTrackListVisibility();
+      scrollFormIntoView();
     };
+
+    // Brings the form back into view: scrolls the page and any scrolling panel around it to the top.
+    function scrollFormIntoView() {
+      for (let el = document.getElementById('songTitle'); el; el = el.parentElement) {
+        if (el.scrollTop > 0) el.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
 
     function reset() {
       document.getElementById('songTitle').value = '';

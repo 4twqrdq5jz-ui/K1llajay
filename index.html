@@ -106,6 +106,17 @@ body.menu-open .menu-btn{display:none !important}
   .grid-section{grid-template-columns:1fr 1fr}
   .square-card{aspect-ratio:1/1}
 }
+/* Privacy policy update notice (shown once) */
+.policy-notice{position:fixed;inset:0;z-index:100000;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(0,0,0,0.6);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);opacity:0;transition:opacity .25s ease}
+.policy-notice.show{opacity:1}
+.policy-notice[hidden]{display:none}
+.policy-box{background:#071123;color:#ffe600;border:1px solid rgba(255,230,0,0.4);border-radius:20px;padding:28px 24px;max-width:380px;width:100%;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,0.6)}
+.policy-box h2{font-family:'altfont';font-size:26px;letter-spacing:2px;margin:0 0 10px}
+.policy-box p{font-size:14px;line-height:1.5;opacity:0.9;margin:0 0 20px}
+.policy-actions{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+.policy-actions a,.policy-actions button{font-family:inherit;font-size:13px;letter-spacing:1px;padding:10px 18px;border-radius:24px;cursor:pointer;text-decoration:none;border:2px solid #ffe600}
+.policy-actions a{background:transparent;color:#ffe600}
+.policy-actions button{background:#ffe600;color:#000}
 </style>
 </head>
 <body>
@@ -333,6 +344,43 @@ body.menu-open .menu-btn{display:none !important}
     }, (error) => {
       console.error('Could not load live homepage data:', error);
     });
+  })();
+</script>
+<div class="policy-notice" id="policyNotice" role="dialog" aria-modal="true" aria-labelledby="policyNoticeTitle" hidden>
+  <div class="policy-box">
+    <h2 id="policyNoticeTitle">PRIVACY POLICY UPDATED</h2>
+    <p>We have updated our Privacy Policy for 2027. Take a look to see what's changed.</p>
+    <div class="policy-actions">
+      <a href="https://k1llajay.com/extras/privacy" id="policyNoticeRead">READ POLICY</a>
+      <button type="button" id="policyNoticeClose">GOT IT</button>
+    </div>
+  </div>
+</div>
+<script>
+  // Shown once per visitor. Change the key when the policy is updated again to show it once more.
+  (function () {
+    const KEY = 'privacy-notice-seen-2027-01';
+    const notice = document.getElementById('policyNotice');
+    let seen = false;
+    try { seen = localStorage.getItem(KEY) === '1'; } catch (e) {}
+    if (!notice || seen) return;
+    function markSeen() { try { localStorage.setItem(KEY, '1'); } catch (e) {} }
+    function hide() {
+      markSeen();
+      notice.classList.remove('show');
+      setTimeout(() => { notice.hidden = true; }, 250);
+      document.removeEventListener('keydown', onKey);
+    }
+    function onKey(e) { if (e.key === 'Escape') hide(); }
+    document.getElementById('policyNoticeClose').addEventListener('click', hide);
+    document.getElementById('policyNoticeRead').addEventListener('click', markSeen);
+    notice.addEventListener('click', (e) => { if (e.target === notice) hide(); });
+    document.addEventListener('keydown', onKey);
+    setTimeout(() => {
+      notice.hidden = false;
+      requestAnimationFrame(() => notice.classList.add('show'));
+      document.getElementById('policyNoticeClose').focus();
+    }, 800);
   })();
 </script>
 <script src="site-effects.js"></script>

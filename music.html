@@ -154,6 +154,11 @@ body.menu-open .menu-btn { visibility: hidden; }
   transition: opacity .3s ease;
 }
 .album-cover img.loaded { opacity: 1; }
+.album-label a,
+a.single-cover { color: inherit; text-decoration: none; }
+.album-label a:hover { text-decoration: underline; }
+a.single-cover { display: block; transition: transform .2s ease; }
+a.single-cover:hover { transform: translateY(-3px); }
 
 .album-meta { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
 
@@ -490,7 +495,19 @@ body.menu-open .menu-btn { visibility: hidden; }
       const labelEl = document.getElementById('album-label');
       const artistEl = document.getElementById('album-artist');
       const pageArtistEl = document.getElementById('pageArtist');
-      if (labelEl) labelEl.textContent = albumData.title || '';
+      if (labelEl) {
+        const albumLink = safeLink(albumData.link);
+        if (albumLink && albumData.title) {
+          const a = document.createElement('a');
+          a.href = albumLink;
+          a.target = '_blank';
+          a.rel = 'noopener';
+          a.textContent = albumData.title;
+          labelEl.replaceChildren(a);
+        } else {
+          labelEl.textContent = albumData.title || '';
+        }
+      }
       if (artistEl) artistEl.textContent = albumData.artist || '';
       if (pageArtistEl) pageArtistEl.textContent = albumData.artist || '';
       const releaseEl = document.getElementById('album-release');
@@ -503,6 +520,12 @@ body.menu-open .menu-btn { visibility: hidden; }
         coverEl.src = albumData.cover;
         coverEl.alt = albumData.title ? `${albumData.title} album cover` : 'Album cover';
       }
+    }
+
+    // Only web addresses become links.
+    function safeLink(value) {
+      const text = String(value || '').trim();
+      return /^https?:\/\//i.test(text) ? text : '';
     }
 
     function parseLocalDate(dateStr) {
@@ -636,8 +659,15 @@ body.menu-open .menu-btn { visibility: hidden; }
       singles.forEach(track => {
         const item = document.createElement('figure');
         item.className = 'single-item';
-        const cover = document.createElement('div');
+        const singleLink = safeLink(track.link);
+        const cover = document.createElement(singleLink ? 'a' : 'div');
         cover.className = 'single-cover';
+        if (singleLink) {
+          cover.href = singleLink;
+          cover.target = '_blank';
+          cover.rel = 'noopener';
+          cover.setAttribute('aria-label', `Listen to ${track.title || 'this single'}`);
+        }
         const img = document.createElement('img');
         img.src = track.cover;
         img.alt = `${track.title || 'Single'} cover`;
