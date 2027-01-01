@@ -458,6 +458,8 @@
           <label for="unreleased">Unreleased</label>
         </div>
         <button id="addUpdateBtn" class="primary-btn">Add to Database</button>
+        <button id="moosycImportBtn" class="primary-btn" type="button">Import from MOOSYC</button>
+        <button id="renameArtistBtn" class="secondary-btn" type="button">Rename Yae Yadir → Jae Laurent</button>
       </div>
     </div>
 
@@ -742,7 +744,35 @@
 
     // Start with correct visibility
     updateTrackListVisibility();
+
+    /* ---------- Import from MOOSYC (data in moosyc-import.js) ---------- */
+    // Titles match ignoring [Single]/[EP]/[Album] tags, case and curly quotes, so nothing is added twice.
+    const normTitle = t => String(t || '').replace(/\[[^\]]*\]/g, '').replace(/[’‘]/g, "'").toLowerCase().trim();
+    document.getElementById('moosycImportBtn').onclick = () => {
+      const btn = document.getElementById('moosycImportBtn');
+      const incoming = window.MOOSYC_RELEASES || [];
+      const have = new Set(entries.map(e => normTitle(e.title)));
+      const haveUpc = new Set(entries.map(e => e.upc).filter(Boolean));
+      const toAdd = incoming.filter(r => !have.has(normTitle(r.title)) && !(r.upc && haveUpc.has(r.upc)));
+      if (!toAdd.length) return alert('Everything from MOOSYC is already in the catalog.');
+      if (!confirm(`Add ${toAdd.length} release(s) from MOOSYC?\n\n${toAdd.map(r => '• ' + r.title).join('\n')}`)) return;
+      btn.disabled = true;
+      btn.textContent = 'Importing...';
+      const updates = {};
+      toAdd.forEach(r => { updates[dbRef.push().key] = r; });
+      dbRef.update(updates).then(() => {
+        alert(`Added ${toAdd.length} release(s) from MOOSYC. Skipped ${incoming.length - toAdd.length} already in the catalog.`);
+      }).catch(err => {
+        alert('Import failed: ' + err.message);
+      }).finally(() => {
+        btn.disabled = false;
+        btn.textContent = 'Import from MOOSYC';
+      });
+    };
   </script>
+  <script src="moosyc-import.js"></script>
+  <script src="rename-artist.js"></script>
+  <script>document.getElementById('renameArtistBtn').onclick = function () { renameOldArtist(dbRef, this); };</script>
   <script src="editor-auth.js"></script>
 </body>
 </html>
