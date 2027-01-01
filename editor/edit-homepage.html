@@ -867,7 +867,30 @@
       });
     });
 
-    async function readImageAsDataURL(file) {
+    // Local backup of the form. It's only a convenience: big images can exceed the ~5 MB browser limit,
+    // so failures are ignored and never block publishing.
+    function saveLocalState(state) {
+      try {
+        localStorage.setItem('homepage-editor-state', JSON.stringify(state));
+      } catch (error) {
+        try { localStorage.removeItem('homepage-editor-state'); } catch (e) {}
+      }
+    }
+
+    // Longest side in pixels for each image slot; the hero shows on every page's banner, so keep it lean.
+    const IMAGE_MAX_SIZE = { heroBackground: 2400, tileOne: 1600, tileTwo: 1600 };
+
+    async function shrinkToDataURL(blob, maxSize) {
+      const bitmap = await createImageBitmap(blob);
+      const scale = Math.min(1, maxSize / Math.max(bitmap.width, bitmap.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(bitmap.width * scale);
+      canvas.height = Math.round(bitmap.height * scale);
+      canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL('image/jpeg', 0.85);
+    }
+
+    async function readImageAsDataURL(file, maxSize) {
       const isHeic = /\.(heic|heif)$/i.test(file.name) || /^image\/(heic|heif)/i.test(file.type);
       let previewFile = file;
 
@@ -876,6 +899,15 @@
           throw new Error('The HEIC converter did not load. Check your connection and try again.');
         }
         previewFile = await window.HeicTo({ blob: file, type: 'image/jpeg', quality: 0.9 });
+      }
+
+      // Animated GIFs keep their animation; everything else is downscaled to a JPEG.
+      if (maxSize && !/gif$/i.test(previewFile.type) && typeof createImageBitmap === 'function') {
+        try {
+          return await shrinkToDataURL(previewFile, maxSize);
+        } catch (error) {
+          // The browser couldn't decode it; fall back to the original file below.
+        }
       }
 
       return new Promise((resolve, reject) => {
@@ -896,7 +928,7 @@
           : '';
         statusLine.classList.remove('success');
         try {
-          pageState.imageData[target] = await readImageAsDataURL(file);
+          pageState.imageData[target] = await readImageAsDataURL(file, IMAGE_MAX_SIZE[target]);
           updateImageState(target, pageState.imageData[target]);
           statusLine.textContent = '';
         } catch (error) {
@@ -916,7 +948,7 @@
         contactLinks: pageState.contactLinks,
         imageData: pageState.imageData
       };
-      localStorage.setItem('homepage-editor-state', JSON.stringify(payload));
+      saveLocalState(payload);
       statusLine.textContent = 'Publishing homepage changes...';
       statusLine.classList.remove('success');
       // update(), not set(), so publishing keeps homepage/holidays from the editor workspace.
@@ -963,7 +995,8 @@
       updateImageState('tileTwo', pageState.imageData.tileTwo);
     }
 
-    const savedState = JSON.parse(localStorage.getItem('homepage-editor-state') || 'null');
+    let savedState = null;
+    try { savedState = JSON.parse(localStorage.getItem('homepage-editor-state') || 'null'); } catch (e) {}
     if (savedState) {
       applyHomepageState(savedState);
     } else {
@@ -974,7 +1007,7 @@
       const liveState = snapshot.val();
       if (liveState) {
         applyHomepageState(liveState);
-        localStorage.setItem('homepage-editor-state', JSON.stringify(liveState));
+        saveLocalState(liveState);
       }
     }).catch((error) => {
       statusLine.textContent = `Could not load live homepage data: ${error.message}`;
@@ -982,7 +1015,7 @@
 
     resetBtn.addEventListener('click', function () {
       hydrateDefaults();
-      localStorage.removeItem('homepage-editor-state');
+      try { localStorage.removeItem('homepage-editor-state'); } catch (e) {}
       statusLine.textContent = 'Form reset to the homepage default values.';
       statusLine.classList.remove('success');
     });
