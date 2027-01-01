@@ -303,6 +303,11 @@
       border-radius: 4px; cursor: pointer; font-size: 12px; margin-top: 10px;
     }
     .edit-btn:hover { background: #444; }
+    .card-delete-btn {
+      background: #333; border: 1px solid #884444; color: white; padding: 6px 12px;
+      border-radius: 4px; cursor: pointer; font-size: 12px; margin: 10px 0 0 6px;
+    }
+    .card-delete-btn:hover { background: #662222; }
 
     @media (max-width: 768px) {
       body { flex-direction: column; padding-top: 50px; }
@@ -616,6 +621,7 @@
               ${e.isrc ? `<p>ISRC: ${e.isrc}</p>` : ''}
               <p>Tracks: ${e.tracks || '—'}</p>
               <button onclick="edit(${actualIndex})" class="edit-btn">Edit</button>
+              <button onclick="deleteEntry(${actualIndex})" class="card-delete-btn">Delete</button>
             </div>`;
         });
       }
@@ -638,6 +644,7 @@
               ${e.isrc ? `<p>ISRC: ${e.isrc}</p>` : ''}
               <p>Tracks: ${e.tracks || '—'}</p>
               <button onclick="edit(${actualIndex})" class="edit-btn">Edit</button>
+              <button onclick="deleteEntry(${actualIndex})" class="card-delete-btn">Delete</button>
             </div>`;
         });
       }
@@ -687,6 +694,19 @@
         reset();
       }
     }
+
+    // Delete straight from a grid card. Indexes shift after a delete, so the open entry is found again by key.
+    window.deleteEntry = i => {
+      const e = entries[i];
+      if (!e || !confirm(`Delete "${e.title}"?`)) return;
+      const deletedKey = keys[i];
+      const openKey = editing !== null ? keys[editing] : null;
+      dbRef.child(deletedKey).remove().then(() => {
+        if (openKey === null) return;
+        if (openKey === deletedKey) reset();
+        else editing = keys.indexOf(openKey);
+      }).catch(error => alert(`Could not delete entry: ${error.message}`));
+    };
 
     window.edit = i => {
       const e = entries[i];
