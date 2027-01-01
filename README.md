@@ -188,12 +188,12 @@ The banner appears on all pages and is optimized for both desktop and mobile vie
   - Desktop: 35px padding (banner only)
   - Mobile: 85px padding (banner 35px + topbar 50px)
 - ✅ **Pages Updated** (14 total):
-  - Content: 1.html, index.html, events.html, music.html, player.html, podcast.html, portfolio.html, my-links.html, privacy.html, terms.html, maintenance.html, music-database.html, laurent-by-jae-laurent.html
+  - Content: 1.html, index.html, events.html, music.html, player.html, podcast.html, portfolio.html, my-links.html, privacy.html, terms.html, maintenance.html, music-database.html, laurent.icon.html
   - Admin Editors: All 6 editor pages (edit-*_editor.html)
 - 🎨 **Result**: Seamless banner experience with no overlapping elements and proper mobile responsiveness
 
 #### New Pages
-- 🛍️ **Laurent Storefront** (laurent-by-jae-laurent.html): New boutique/storefront page showcasing products or services with full Black History Month banner integration and responsive mobile design
+- 🛍️ **Laurent Storefront** (laurent.icon.html): New boutique/storefront page showcasing products or services with full Black History Month banner integration and responsive mobile design
 
 ### Version 2.0.0 - January 31, 2026
 

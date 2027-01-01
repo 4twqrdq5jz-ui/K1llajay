@@ -10,7 +10,7 @@ const {
   STRIPE_SECRET_KEY,
   STRIPE_WEBHOOK_SECRET,
   SITE_URL = "https://k1llajay.com",
-  STORE_PATH = "/laurent-by-jae-laurent",
+  STORE_PATH = "/laurent.icon.html",
   PORT = 3000,
 } = process.env;
 

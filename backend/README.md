@@ -1,6 +1,6 @@
 # Store backend setup
 
-This server sits between the store page (`laurent-by-jae-laurent.html`) and Printify and Stripe. It keeps your API keys secret. A customer pays on Stripe first, and only then is the order sent to Printify.
+This server sits between the store page (`laurent.icon.html`) and Printify and Stripe. It keeps your API keys secret. A customer pays on Stripe first, and only then is the order sent to Printify.
 
 **Never put real keys in any file that gets committed.** They go in `backend/.env` on your computer (git ignores it) and in Render's Environment tab online.
 
@@ -34,7 +34,7 @@ npm start
 
 Open http://localhost:3000/shops. You should see your Printify shop name.
 
-To view the store page against this local server, open `laurent-by-jae-laurent.html` with VS Code's **Live Server** extension. It runs on `http://127.0.0.1:5500`, which the backend already allows.
+To view the store page against this local server, open `laurent.icon.html` with VS Code's **Live Server** extension. It runs on `http://127.0.0.1:5500`, which the backend already allows.
 
 **Testing payments locally (optional):** install the Stripe CLI, then run
 
@@ -55,7 +55,7 @@ It prints a `whsec_...` secret. Put it in `.env` as `STRIPE_WEBHOOK_SECRET` and 
 4. When it asks for the secret values, paste `PRINTIFY_API_KEY` and `STRIPE_SECRET_KEY`. Leave `STRIPE_WEBHOOK_SECRET` empty for now.
 5. When the deploy finishes, copy the URL at the top of the service page (something like `https://k1llajay-store.onrender.com`).
 6. Visit `<your URL>/shops` to confirm it works.
-7. If the URL is different from `https://k1llajay-store.onrender.com`, update `PRODUCTION_API` near the top of the script in `laurent-by-jae-laurent.html`.
+7. If the URL is different from `https://k1llajay-store.onrender.com`, update `PRODUCTION_API` near the top of the script in `laurent.icon.html`.
 
 The free plan sleeps after ~15 minutes of no visitors. The first page load after that takes about 30 seconds while it wakes up.
 

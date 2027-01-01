@@ -26,7 +26,7 @@ services:
       - key: SITE_URL
         value: https://k1llajay.com
       - key: STORE_PATH
-        value: /laurent-by-jae-laurent
+        value: /laurent.icon.html
       - key: ALLOWED_ORIGINS
         value: https://k1llajay.com,https://www.k1llajay.com
       - key: SHIPPING_RATE_CENTS
