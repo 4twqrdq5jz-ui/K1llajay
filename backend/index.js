@@ -60,16 +60,23 @@ async function printify(path, options = {}) {
 /* In-memory cache, stale-while-revalidate: once something is loaded it is always answered from memory
    right away. After ttlMs it is reloaded from Printify in the background, so no visitor waits on Printify. */
 const cache = new Map();
+// Bumped by "Update products". A Printify load that started before the bump finishes without
+// touching the cache, so an older product list can never replace the one the admin just pulled.
+let productsGeneration = 0;
+const isProductKey = (key) => key === "products" || key.startsWith("product:");
+
 async function cached(key, ttlMs, load) {
   const hit = cache.get(key);
   const refresh = () => {
     if (hit?.pending) return hit.pending;
+    const generation = productsGeneration;
+    const current = () => !isProductKey(key) || generation === productsGeneration;
     const pending = load().then((value) => {
-      cache.set(key, { value, expires: Date.now() + ttlMs });
+      if (current()) cache.set(key, { value, expires: Date.now() + ttlMs });
       return value;
     }).catch((e) => {
       const entry = cache.get(key);
-      if (entry) delete entry.pending;
+      if (entry && current()) delete entry.pending;
       throw e;
     });
     cache.set(key, { ...(hit || {}), pending });
@@ -94,6 +101,14 @@ async function getShop() {
   });
 }
 
+// Printify keeps a product's mockup addresses when its design changes, so browsers would keep showing
+// the old photos. Adding the product's last-update time gives every new version new addresses.
+function versionedImage(src, updatedAt) {
+  const version = String(updatedAt || "").replace(/\D/g, "");
+  if (!src || !version) return src;
+  return src + (src.includes("?") ? "&" : "?") + "v=" + version;
+}
+
 // Printify products carry print files and mockup settings the store never uses; dropping them
 // makes the product list several times smaller.
 function slimProduct(p) {
@@ -105,7 +120,7 @@ function slimProduct(p) {
     options: p.options || [],
     visible: p.visible !== false,
     updated_at: p.updated_at,
-    images: (p.images || []).map((img) => ({ src: img.src, variant_ids: img.variant_ids || [], is_default: !!img.is_default })),
+    images: (p.images || []).map((img) => ({ src: versionedImage(img.src, p.updated_at), variant_ids: img.variant_ids || [], is_default: !!img.is_default })),
     variants: (p.variants || []).map((v) => ({
       id: v.id, title: v.title, price: v.price, options: v.options,
       is_enabled: v.is_enabled, is_available: v.is_available,
@@ -116,6 +131,7 @@ function slimProduct(p) {
 // Every product in the shop, hidden ones included. One Printify call per 50 products; each product
 // also goes into its own cache entry so opening it needs no extra Printify call.
 async function loadAllProducts() {
+  const generation = productsGeneration;
   const shop = await getShop();
   const all = [];
   for (let page = 1; ; page++) {
@@ -123,7 +139,9 @@ async function loadAllProducts() {
     all.push(...(res.data || []).map(slimProduct));
     if (!res.last_page || page >= res.last_page) break;
   }
-  for (const p of all) cache.set(`product:${p.id}`, { value: p, expires: Date.now() + PRODUCTS_TTL });
+  if (generation === productsGeneration) {
+    for (const p of all) cache.set(`product:${p.id}`, { value: p, expires: Date.now() + PRODUCTS_TTL });
+  }
   return all;
 }
 
@@ -139,7 +157,8 @@ async function getProduct(productId) {
 
 // Drops everything cached from Printify and loads the product list again right now.
 async function refreshProducts() {
-  for (const key of [...cache.keys()]) if (key === "products" || key.startsWith("product:")) cache.delete(key);
+  productsGeneration++;
+  for (const key of [...cache.keys()]) if (isProductKey(key)) cache.delete(key);
   return getAllProducts();
 }
 

@@ -391,11 +391,25 @@
       refreshBtn.textContent = 'Updating…';
       setStatus('Pulling the latest products from Printify…');
       try {
+        const before = new Map(products.map((p) => [p.id, p]));
         const res = await api('/admin/refresh', { method: 'POST' });
         products = res.data || [];
         renderProducts();
         const live = products.filter((p) => p.visible).length;
-        setStatus(`Updated from Printify: ${live} product(s) on the store${products.length > live ? `, ${products.length - live} hidden` : ''}. The store shows them now.`, 'success');
+        let summary = `Updated from Printify: ${live} product(s) on the store${products.length > live ? `, ${products.length - live} hidden` : ''}.`;
+        // Price changes since the page loaded (or since the last update)
+        const priceText = (p) => p.min_price === p.max_price ? money(p.min_price) : `${money(p.min_price)}–${money(p.max_price)}`;
+        const changes = products
+          .filter((p) => before.has(p.id) && priceText(before.get(p.id)) !== priceText(p))
+          .map((p) => `${p.title}: ${priceText(before.get(p.id))} → ${priceText(p)}`);
+        summary += changes.length ? ` Price changes: ${changes.join('; ')}.` : ' No price changes.';
+        // Tells the store that any product list a visitor's browser saved before now is out of date
+        try {
+          await firebase.database().ref('store/products_updated_at').set(firebase.database.ServerValue.TIMESTAMP);
+          setStatus(`${summary} The store shows the new versions now.`, 'success');
+        } catch (error) {
+          setStatus(`${summary} The store has them, but returning visitors may see the old versions for a moment (${error.message}).`, 'success');
+        }
       } catch (error) {
         setStatus(`Could not update products: ${error.message}`, 'error');
       } finally {

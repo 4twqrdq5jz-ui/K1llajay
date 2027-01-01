@@ -251,7 +251,7 @@ body.menu-open .menu-btn{visibility:hidden}
                 <button class="close-product-modal" onclick="closeProductModal()">✕</button>
             </div>
             <div class="product-modal-scrollable-content">
-                <div class="product-modal-price">$<span id="modal-product-price">0.00</span></div>
+                <div class="product-modal-price"><span id="modal-product-price">$0.00</span></div>
                 <div class="product-modal-info">
                     <p id="modal-product-description" class="">Product description goes here</p>
                 </div>
@@ -332,7 +332,8 @@ const STORE_CACHE_KEY = 'laurent-store-products';
 
 // Categories chosen in the Store Admin (editor/edit-store.html), saved in the main-site database.
 // A product without one is filed by its Printify tags.
-const CATEGORY_URL = 'https://mainsite-eb919-default-rtdb.firebaseio.com/store/categories.json';
+// The same request also brings products_updated_at: when the Store Admin last pulled products from Printify.
+const STORE_SETTINGS_URL = 'https://mainsite-eb919-default-rtdb.firebaseio.com/store.json';
 const CATEGORY_IDS = ["fashion", "electronics", "accessories"];
 let categoryChoices = {};
 
@@ -344,12 +345,27 @@ function productCategories(p) {
   return [CATEGORY_IDS.find(c => p.tags?.includes(c)) || "fashion"];
 }
 
+/* Prices come only from options that are turned on in Printify (a switched-off option can keep an
+   old price), so price changes made in Printify show as soon as the product list updates. */
+const isEnabledVariant = v => v.is_enabled !== false && v.is_available !== false;
+const money = amount => "$" + amount.toFixed(2);
+
+function priceRange(variants) {
+  const usable = variants.filter(isEnabledVariant);
+  const prices = (usable.length ? usable : variants).map(v => v.price).filter(n => Number.isFinite(n));
+  return prices.length ? { min: Math.min(...prices) / 100, max: Math.max(...prices) / 100 } : { min: 0, max: 0 };
+}
+
+// "$34.10", or "FROM $29.69" when the product's options cost different amounts
+const priceLabel = p => (p.maxPrice > p.price ? "FROM " : "") + money(p.price);
+
 function applyStoreData(shopId, list) {
   SHOP_ID = shopId;
   products = list.map(p => ({
       id: p.id,
       name: p.title,
-      price: p.variants[0]?.price / 100 || 0,
+      price: priceRange(p.variants || []).min,
+      maxPrice: priceRange(p.variants || []).max,
       image: p.images[0]?.src || "",
       description: p.description || "",
       categories: productCategories(p),
@@ -358,27 +374,51 @@ function applyStoreData(shopId, list) {
       tags: p.tags || []
     }));
   renderProducts();
+  repriceCart();
+}
+
+// Fresh prices can arrive after something is already in the cart (the saved list shows first)
+function repriceCart() {
+  if (!cart.length) return;
+  cart.forEach(item => {
+    const product = products.find(p => p.id === item.product_id);
+    const variant = product && product.variants.find(v => String(v.id) === String(item.variant_id));
+    if (variant && Number.isFinite(variant.price)) item.price = variant.price / 100;
+  });
+  updateCart();
+  renderCartModal();
 }
 
 async function initStore() {
-  // Firebase is always awake, so the categories arrive long before a sleeping backend does
-  const categoriesLoad = fetch(CATEGORY_URL).then(res => res.ok ? res.json() : null).catch(() => null);
+  // Firebase is always awake, so categories and the last update time arrive long before a sleeping backend does
+  const settingsLoad = fetch(STORE_SETTINGS_URL).then(res => res.ok ? res.json() : null).catch(() => null);
+  const showLoading = () => {
+    // The free Render server sleeps when idle and can take ~30s to wake up
+    document.getElementById("products-grid").innerHTML =
+      `<p style="color: rgba(255,255,255,0.7); grid-column: 1/-1; text-align: center; padding: 20px;">LOADING PRODUCTS…</p>`;
+  };
 
   let shown = false;
+  let fresh = false;
+  let savedVersion = null;
   try {
     const saved = JSON.parse(localStorage.getItem(STORE_CACHE_KEY) || 'null');
     if (saved && saved.shopId && Array.isArray(saved.data) && saved.data.length) {
       categoryChoices = saved.categories || {};
+      savedVersion = saved.version || null;
       applyStoreData(saved.shopId, saved.data);
       shown = true;
     }
   } catch (e) {}
+  if (!shown) showLoading();
 
-  if (!shown) {
-    // The free Render server sleeps when idle and can take ~30s to wake up
-    document.getElementById("products-grid").innerHTML =
-      `<p style="color: rgba(255,255,255,0.7); grid-column: 1/-1; text-align: center; padding: 20px;">LOADING PRODUCTS…</p>`;
-  }
+  // Products were updated in the Store Admin after this browser saved its list: stop showing the old versions
+  settingsLoad.then(settings => {
+    if (fresh || !shown || !settings || !settings.products_updated_at) return;
+    if (settings.products_updated_at === savedVersion) return;
+    shown = false;
+    showLoading();
+  });
 
   try {
     let shopId, list;
@@ -394,11 +434,14 @@ async function initStore() {
       list = (await getJSON(`${API}/products/${shopId}`)).data;
     }
 
-    const categories = await categoriesLoad;
-    if (categories) categoryChoices = categories;
+    const settings = await settingsLoad;
+    if (settings && settings.categories) categoryChoices = settings.categories;
+    fresh = true;
     applyStoreData(shopId, list);
     console.log("Printify products loaded:", products.length);
-    try { localStorage.setItem(STORE_CACHE_KEY, JSON.stringify({ shopId, data: list, categories: categoryChoices })); } catch (e) {}
+    try {
+      localStorage.setItem(STORE_CACHE_KEY, JSON.stringify({ shopId, data: list, categories: categoryChoices, version: (settings && settings.products_updated_at) || null }));
+    } catch (e) {}
 
     // Load each product's details in the background so opening one doesn't wait
     const idle = window.requestIdleCallback || (fn => setTimeout(fn, 1500));
@@ -574,7 +617,7 @@ function renderProducts() {
           <div class="product-name">${p.name}</div>
           ${p.description ? `<div class="product-description">${p.description.substring(0, 50)}...</div>` : ''}
           <div class="product-footer">
-            <div class="product-price">$${p.price.toFixed(2)}</div>
+            <div class="product-price">${priceLabel(p)}</div>
           </div>
         </div>
       </div>
@@ -589,7 +632,7 @@ async function openProductModal(id) {
 
   document.getElementById("modal-product-name").innerText = selectedProduct.name;
   document.getElementById("modal-product-description").innerHTML = selectedProduct.description || "No description available";
-  document.getElementById("modal-product-price").innerText = selectedProduct.price.toFixed(2);
+  document.getElementById("modal-product-price").innerText = priceLabel(selectedProduct);
   
   // Initialize with local image if available
   if (selectedProduct.image) {
@@ -1204,6 +1247,21 @@ function selectSize(element) {
   element.classList.add("selected");
   selectedSize = element.textContent;
   console.log("Selected size:", selectedSize);
+  updateModalPrice();
+}
+
+// The exact price once a size and color are both picked; the product's price (or "FROM") until then
+function updateModalPrice() {
+  if (!selectedProduct) return;
+  let text = priceLabel(selectedProduct);
+  if (selectedSize && selectedColor) {
+    const variant = productVariants.find(v => {
+      const parts = variantParts(v);
+      return parts && getSizeLetters(parts.size) === selectedSize && parts.color === selectedColor;
+    });
+    if (variant && Number.isFinite(variant.price)) text = money(variant.price / 100);
+  }
+  document.getElementById("modal-product-price").innerText = text;
 }
 
 function selectColor(element) {
@@ -1212,6 +1270,7 @@ function selectColor(element) {
   element.classList.add("selected");
   selectedColor = element.getAttribute("data-color");
   console.log("Selected color:", selectedColor);
+  updateModalPrice();
   
   // Filter images based on selected color
   filterImagesByColor(selectedColor);
