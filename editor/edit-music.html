@@ -188,7 +188,15 @@
     .track-feature-row .custom-checkbox-wrapper {
       flex-shrink: 0;
     }
-    #releaseDate {
+    .album-date-field {
+      grid-column: 1 / -1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+    #releaseDate,
+    #albumReleaseDate {
       width: 260px;
       max-width: 100%;
       text-align: center;
@@ -594,7 +602,10 @@
         <div class="form-grid">
           <input id="albumTitle" type="text" placeholder="Album Title" />
           <input id="albumArtist" type="text" placeholder="Album Artist" />
-          <input id="albumReleaseDate" type="date" aria-label="Album release date" title="Album release date" />
+          <label class="album-date-field" for="albumReleaseDate">
+            <span class="field-note">Album release date</span>
+            <input id="albumReleaseDate" type="date" />
+          </label>
         </div>
         <div class="cover-card" id="albumCoverCard">
           <div class="field-note">Album cover</div>
