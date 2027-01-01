@@ -656,6 +656,8 @@ async function renderProductOptions(product) {
 
   console.log("Processing variants:", variants);
 
+  productOptions = product.options || [];
+
   // Printify sends the real hex for each color; the name-based guess is only a fallback
   printifyColors = {};
   (product.options || []).filter(o => o.type === "color").forEach(o => {
@@ -667,12 +669,10 @@ async function renderProductOptions(product) {
   // Extract sizes and colors from available variants
   if (variants && variants.length > 0) {
     variants.forEach((variant) => {
-      let title = variant.title;
-      
-      const titleParts = title.split(" / ");
-      if (titleParts.length === 2) {
-        const sizeStr = titleParts[0].trim();
-        const colorStr = titleParts[1].trim();
+      const parts = variantParts(variant);
+      if (parts) {
+        const sizeStr = parts.size;
+        const colorStr = parts.color;
         
         // Convert size to letter format
         const letterSize = getSizeLetters(sizeStr);
@@ -1082,21 +1082,27 @@ function generateColorHex(colorName) {
   return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
 }
 
+// A variant's size and color. The backend sends them already sorted out; otherwise they're read from the
+// title using the product's option types, since Printify lists options in either order ("M / Black" or "Black / M").
+let productOptions = [];
+function variantParts(variant) {
+  if (variant.size && variant.color) return { size: variant.size, color: variant.color };
+  const parts = String(variant.title || "").split(" / ").map(s => s.trim());
+  if (parts.length !== 2) return null;
+  let sizeIdx = productOptions.length === 2 ? productOptions.findIndex(o => o.type === "size") : 0;
+  if (sizeIdx === -1) sizeIdx = productOptions.findIndex(o => o.type !== "color");
+  if (sizeIdx === -1) sizeIdx = 0;
+  return { size: parts[sizeIdx], color: parts[1 - sizeIdx] };
+}
+
 function findVariantId(size, color) {
   // Find variant ID matching the selected size and color
   if (!productVariants || productVariants.length === 0) return null;
   
   for (let variant of productVariants) {
-    if (variant.title) {
-      const parts = variant.title.split(" / ");
-      if (parts.length === 2) {
-        const variantSize = getSizeLetters(parts[0].trim());
-        const variantColor = parts[1].trim();
-        
-        if (variantSize === size && variantColor === color) {
-          return variant.id;
-        }
-      }
+    const parts = variantParts(variant);
+    if (parts && getSizeLetters(parts.size) === size && parts.color === color) {
+      return variant.id;
     }
   }
   

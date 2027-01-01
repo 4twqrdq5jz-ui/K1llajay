@@ -174,10 +174,23 @@ async function requireAdmin(req) {
   if (!ADMIN_EMAILS.includes(hit.email)) throw new HttpError(403, "This account can't manage the store");
 }
 
-// Variant titles look like "M / Black"
-function splitVariantTitle(title = "") {
-  const parts = title.split(" / ");
-  return parts.length === 2 ? { size: parts[0].trim(), color: parts[1].trim() } : null;
+// A variant's size and color, looked up by option type. Printify lists options in either order
+// (most products are "M / Black", some are "Black / M"), so the title's word order can't be trusted.
+// Products without a color option (a phone case's surface) use their other option in its place.
+function splitVariantTitle(product, variant) {
+  const options = product.options || [];
+  const parts = (variant.title || "").split(" / ").map((s) => s.trim());
+  const valueOf = (i) => {
+    const id = (variant.options || [])[i];
+    return options[i]?.values?.find((v) => v.id === id)?.title || parts[i];
+  };
+  if (options.length === 2 && parts.length === 2) {
+    let sizeIdx = options.findIndex((o) => o.type === "size");
+    if (sizeIdx === -1) sizeIdx = options.findIndex((o) => o.type !== "color");
+    if (sizeIdx === -1) sizeIdx = 0;
+    return { size: valueOf(sizeIdx), color: valueOf(1 - sizeIdx) };
+  }
+  return parts.length === 2 ? { size: parts[0], color: parts[1] } : null;
 }
 
 const enabledVariants = (product) =>
@@ -274,7 +287,7 @@ app.get("/product/:shopId/:productId/options", route(async (req, res) => {
   const allVariants = [];
 
   for (const v of enabledVariants(product)) {
-    const parsed = splitVariantTitle(v.title);
+    const parsed = splitVariantTitle(product, v);
     if (!parsed) continue;
     const { size, color } = parsed;
     allVariants.push({ id: v.id, size, color, title: v.title, price: v.price });
@@ -305,7 +318,7 @@ app.get("/product/:shopId/:productId/color-images", route(async (req, res) => {
 
   const colorOfVariant = new Map();
   for (const v of enabledVariants(product)) {
-    const parsed = splitVariantTitle(v.title);
+    const parsed = splitVariantTitle(product, v);
     if (parsed) colorOfVariant.set(v.id, parsed.color);
   }
 
@@ -464,7 +477,7 @@ const adminRoute = (handler) => route(async (req, res) => {
 function adminProductSummary(p) {
   const enabled = enabledVariants(p);
   const prices = enabled.map((v) => v.price).filter((n) => Number.isFinite(n));
-  const colors = new Set(enabled.map((v) => splitVariantTitle(v.title)?.color).filter(Boolean));
+  const colors = new Set(enabled.map((v) => splitVariantTitle(p, v)?.color).filter(Boolean));
   return {
     id: p.id,
     title: p.title,
