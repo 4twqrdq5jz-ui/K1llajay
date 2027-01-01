@@ -50,7 +50,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #000 url("/images/IMG_4619.png") center / cover no-repeat;
+  background: #000 url("") center / cover no-repeat;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   z-index: 20;
 }
@@ -650,5 +650,7 @@ function setCalendar(openState) {
 calendarToggle.addEventListener('click', () => setCalendar(!document.body.classList.contains('calendar-open')));
 document.getElementById('calendarClose').addEventListener('click', () => setCalendar(false));
   </script>
+<script src="/site-banner.js"></script>
+<script src="/site-effects.js"></script>
 </body>
 </html>

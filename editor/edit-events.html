@@ -494,7 +494,8 @@
       const container = document.getElementById('eventsDatabase');
       container.innerHTML = '';
       
-      const today = new Date(2026, 0, 30);
+      const today = new Date();
+      today.setHours(0, 0, 0, 0); // midnight, so events dated today stay upcoming
       const upcoming = entries.filter((e, i) => {
         const eDate = new Date(e.date + 'T00:00:00');
         return eDate >= today;

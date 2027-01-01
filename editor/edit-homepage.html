@@ -919,7 +919,8 @@
       localStorage.setItem('homepage-editor-state', JSON.stringify(payload));
       statusLine.textContent = 'Publishing homepage changes...';
       statusLine.classList.remove('success');
-      homepageRef.set(payload).then(() => {
+      // update(), not set(), so publishing keeps homepage/holidays from the editor workspace.
+      homepageRef.update(payload).then(() => {
         statusLine.textContent = 'Homepage changes published.';
         statusLine.classList.add('success');
       }).catch((error) => {

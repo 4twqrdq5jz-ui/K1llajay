@@ -89,9 +89,64 @@
       </div>
     </section>
 
+    <section class="dashboard-section" aria-labelledby="holidays-title">
+      <div class="dashboard-section-heading">
+        <span class="dashboard-section-index">03</span>
+        <h2 id="holidays-title">Holiday effects</h2>
+      </div>
+      <div class="holiday-grid" id="holidayGrid">
+        <label class="holiday-toggle"><input type="checkbox" data-holiday="newYears" /><span><strong>New Year's</strong><small>Gold confetti and fireworks</small></span></label>
+        <label class="holiday-toggle"><input type="checkbox" data-holiday="blackHistoryMonth" /><span><strong>Black History Month</strong><small>Red, black, and green banner stripe</small></span></label>
+        <label class="holiday-toggle"><input type="checkbox" data-holiday="easter" /><span><strong>Easter</strong><small>Falling pastel eggs</small></span></label>
+        <label class="holiday-toggle"><input type="checkbox" data-holiday="prideMonth" /><span><strong>Pride Month</strong><small>Rainbow banner stripe and title</small></span></label>
+        <label class="holiday-toggle"><input type="checkbox" data-holiday="fourthOfJuly" /><span><strong>4th of July</strong><small>Red, white, and blue fireworks</small></span></label>
+        <label class="holiday-toggle"><input type="checkbox" data-holiday="halloween" /><span><strong>Halloween</strong><small>Floating bats and orange glow</small></span></label>
+        <label class="holiday-toggle"><input type="checkbox" data-holiday="thanksgiving" /><span><strong>Thanksgiving</strong><small>Falling autumn leaves</small></span></label>
+        <label class="holiday-toggle"><input type="checkbox" data-holiday="christmas" /><span><strong>Christmas</strong><small>Snowfall</small></span></label>
+      </div>
+      <div class="holiday-status" id="holidayStatus" aria-live="polite"></div>
+    </section>
+
     <footer class="dashboard-footer">Jefferson Entertainment LLC · Editor workspace</footer>
   </main>
 
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+  <script>
+    // Holiday toggles save straight to homepage/holidays; site-effects.js on the live site reads them.
+    firebase.initializeApp({
+      apiKey: "AIzaSyDQwlDjIGA2whvBDhOeLrnseQB4EoP7EcA",
+      authDomain: "mainsite-eb919.firebaseapp.com",
+      databaseURL: "https://mainsite-eb919-default-rtdb.firebaseio.com",
+      projectId: "mainsite-eb919",
+      storageBucket: "mainsite-eb919.firebasestorage.app",
+      messagingSenderId: "799554641103",
+      appId: "1:799554641103:web:f23b774cbb08e03aebebba"
+    });
+    const holidaysRef = firebase.database().ref('homepage/holidays');
+    const holidayStatus = document.getElementById('holidayStatus');
+    const holidayInputs = document.querySelectorAll('#holidayGrid input[data-holiday]');
+
+    holidaysRef.on('value', snap => {
+      const saved = snap.val() || {};
+      holidayInputs.forEach(input => { input.checked = Boolean(saved[input.dataset.holiday]); });
+    }, error => {
+      holidayStatus.textContent = `Could not load holiday settings: ${error.message}`;
+    });
+
+    holidayInputs.forEach(input => {
+      input.addEventListener('change', () => {
+        const name = input.closest('label').querySelector('strong').textContent;
+        holidayStatus.textContent = 'Saving...';
+        holidaysRef.child(input.dataset.holiday).set(input.checked).then(() => {
+          holidayStatus.textContent = `${name} effects ${input.checked ? 'on' : 'off'} — live on the site.`;
+        }).catch(error => {
+          input.checked = !input.checked;
+          holidayStatus.textContent = `Could not save: ${error.message}`;
+        });
+      });
+    });
+  </script>
   <script>
     const editorMenuButton = document.querySelector('.hamburger');
     const editorSidebar = document.getElementById('editorSidebar');

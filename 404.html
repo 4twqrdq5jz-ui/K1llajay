@@ -14,7 +14,7 @@ body{display:flex;flex-direction:column;overflow-x:hidden}
 a{color:inherit;text-decoration:none}
 
 /* Top bar – same on every page */
-.top-bar{position:fixed;top:0;left:0;right:0;height:calc(76px + env(safe-area-inset-top, 0px));padding:env(safe-area-inset-top, 0px) 24px 0;display:flex;align-items:center;justify-content:center;background:#000 url("images/IMG_4619.png") center/cover no-repeat;border-bottom:1px solid rgba(255,255,255,0.08);z-index:20}
+.top-bar{position:fixed;top:0;left:0;right:0;height:calc(76px + env(safe-area-inset-top, 0px));padding:env(safe-area-inset-top, 0px) 24px 0;display:flex;align-items:center;justify-content:center;background:#000 url("") center/cover no-repeat;border-bottom:1px solid rgba(255,255,255,0.08);z-index:20}
 .top-bar .menu-btn{position:absolute;left:calc(24px + env(safe-area-inset-left, 0px));bottom:20px}
 .top-bar-title{font-family:'altfont',sans-serif;font-size:22px;font-weight:800;letter-spacing:2px;color:#ffe600;text-align:center;white-space:nowrap;text-transform:uppercase}
 
@@ -111,5 +111,7 @@ body.menu-open .menu-btn{visibility:hidden}
     document.addEventListener('keydown', function(e){ if(e.key==='Escape') closeMenu(); });
   })();
 </script>
+<script src="/site-banner.js"></script>
+<script src="/site-effects.js"></script>
 </body>
 </html>

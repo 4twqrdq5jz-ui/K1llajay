@@ -641,3 +641,53 @@ progress::-moz-progress-bar {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ================= HOLIDAY EFFECTS (editor-home) ================= */
+.holiday-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.holiday-toggle {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: 14px 16px;
+  border: 1px solid var(--console-border);
+  border-radius: 8px;
+  color: var(--console-ink);
+  background: var(--console-surface);
+  cursor: pointer;
+  transition: border-color 160ms ease, background 160ms ease;
+}
+
+.holiday-toggle:hover { border-color: var(--console-border-strong); }
+
+.holiday-toggle input {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  accent-color: var(--console-accent);
+  cursor: pointer;
+}
+
+.holiday-toggle:has(input:checked) {
+  border-color: var(--console-accent);
+  background: var(--console-accent-soft);
+}
+
+.holiday-toggle strong { display: block; font-size: 14px; }
+.holiday-toggle small { display: block; color: var(--console-muted); font-size: 12px; margin-top: 2px; }
+
+.holiday-status {
+  min-height: 18px;
+  margin-top: 10px;
+  color: var(--console-muted);
+  font-size: 12px;
+}
+
+@media (max-width: 768px) {
+  .holiday-grid { grid-template-columns: 1fr; }
+}
