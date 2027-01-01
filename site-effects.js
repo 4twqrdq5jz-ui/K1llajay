@@ -157,7 +157,8 @@
     '.fx-banner{display:flex;align-items:center;justify-content:center;box-sizing:border-box;padding:0 72px;background:#071123;color:#ffe600;border-bottom:2px solid #ffe600;font-family:altfont,sans-serif;font-weight:800;letter-spacing:3px;text-transform:uppercase;text-align:center;white-space:nowrap;overflow:hidden;pointer-events:none}',
     '.fx-banner-hero{position:absolute;top:0;left:0;right:0;height:calc(72px + env(safe-area-inset-top, 0px));padding-top:env(safe-area-inset-top, 0px);z-index:4;font-size:clamp(14px, 2.4vw, 24px)}',
     '.fx-banner-bar{position:fixed;left:0;right:0;height:40px;z-index:19;font-size:clamp(12px, 1.8vw, 16px)}',
-    '.fx-banner-spacer{height:40px}',
+    /* flex-shrink:0: on pages whose body is a fixed-height flex column the browser would squash the empty spacer to nothing */
+    '.fx-banner-spacer{height:40px;flex-shrink:0}',
     '.fx-banner.fx-banner-long{font-size:clamp(11px, 1.9vw, 22px);letter-spacing:1.5px;white-space:normal;line-height:1.25}',
     /* Desktop homepage: keep the title clear of the banner on short windows */
     '@media (min-width: 901px){.header-hero:has(> .fx-banner-hero){padding-top:calc(72px + env(safe-area-inset-top, 0px))}}',
