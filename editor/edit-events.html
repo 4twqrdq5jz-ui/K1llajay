@@ -442,7 +442,7 @@
       </div>
       <button id="addUpdateBtn" class="primary-btn">Add Event</button>
       <button id="importBtn" class="secondary-btn">Import from Database</button>
-        <button id="renameArtistBtn" class="secondary-btn" type="button">Rename Yae Yadir → Jae Laurent</button>
+        <button id="renameArtistBtn" class="secondary-btn" type="button" style="display:none">Rename Yae Yadir → Jae Laurent</button>
     </div>
     <div id="eventsDatabase"></div>
   </div>
@@ -798,7 +798,7 @@
     };
   </script>
   <script src="rename-artist.js"></script>
-  <script>document.getElementById('renameArtistBtn').onclick = function () { renameOldArtist(dbRef, this); };</script>
+  <script>document.getElementById('renameArtistBtn').onclick = function () { renameOldArtist(dbRef, this); }; watchOldArtist(dbRef, document.getElementById('renameArtistBtn'));</script>
   <script src="editor-auth.js"></script>
 </body>
 </html>

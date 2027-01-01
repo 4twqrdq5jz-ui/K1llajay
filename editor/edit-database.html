@@ -459,7 +459,7 @@
         </div>
         <button id="addUpdateBtn" class="primary-btn">Add to Database</button>
         <button id="moosycImportBtn" class="primary-btn" type="button">Import from MOOSYC</button>
-        <button id="renameArtistBtn" class="secondary-btn" type="button">Rename Yae Yadir → Jae Laurent</button>
+        <button id="renameArtistBtn" class="secondary-btn" type="button" style="display:none">Rename Yae Yadir → Jae Laurent</button>
       </div>
     </div>
 
@@ -772,7 +772,7 @@
   </script>
   <script src="moosyc-import.js"></script>
   <script src="rename-artist.js"></script>
-  <script>document.getElementById('renameArtistBtn').onclick = function () { renameOldArtist(dbRef, this); };</script>
+  <script>document.getElementById('renameArtistBtn').onclick = function () { renameOldArtist(dbRef, this); }; watchOldArtist(dbRef, document.getElementById('renameArtistBtn'));</script>
   <script src="editor-auth.js"></script>
 </body>
 </html>

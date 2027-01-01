@@ -1,5 +1,19 @@
 /* One-time fix: replaces the old artist name "Yae Yadir" with "Jae Laurent" in every text field under a
    database path. Used by the "Rename Yae Yadir" buttons in edit-database.html and edit-events.html. */
+function hasOldArtist(value) {
+  if (typeof value === 'string') return /Yae\s*Yadir/i.test(value);
+  if (value && typeof value === 'object') return Object.keys(value).some(function (key) { return hasOldArtist(value[key]); });
+  return false;
+}
+
+// The button only shows while something under the path still says Yae Yadir.
+window.watchOldArtist = function (ref, button) {
+  button.style.display = 'none';
+  ref.on('value', function (snap) {
+    button.style.display = hasOldArtist(snap.val()) ? '' : 'none';
+  });
+};
+
 window.renameOldArtist = function (ref, button) {
   var OLD = /Yae\s*Yadir/gi;
   var NEW = 'Jae Laurent';
