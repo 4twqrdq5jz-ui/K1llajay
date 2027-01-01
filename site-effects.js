@@ -7,7 +7,7 @@
      those elements are tagged, and each holiday recolours the tags:
        Black History Month  yellow -> red, blue -> green
        Pride Month          yellow text -> rainbow, other yellow -> red
-       4th of July          yellow -> red (white inside blue cards), blue -> royal blue
+       4th of July          yellow -> red (white inside blue cards), blue -> flag navy
        Halloween            yellow -> orange, glow on the JAE LAURENT title only
        Christmas            yellow -> red (green inside cards), blue -> white, white text -> green
    - Homepage hero (index.html): turkey (Thanksgiving), bunny (Easter) or garland (Christmas) along the bottom. */
@@ -88,14 +88,14 @@
     on('prideMonth', '[data-fx-yb]', 'background-color:rgba(228,3,3,var(--fx-yb-a,1))!important'),
     on('prideMonth', '[data-fx-ybd]', 'border-color:#e40303!important'),
 
-    /* 4th of July: yellow -> red, yellow inside blue cards -> white, blue -> royal blue */
+    /* 4th of July: yellow -> red, yellow inside blue cards -> white, blue -> flag navy */
     on('fourthOfJuly', '[data-fx-yt]', 'color:#d62828!important'),
     on('fourthOfJuly', ':is([data-fx-bb] [data-fx-yt], [data-fx-bb][data-fx-yt])', 'color:#ffffff!important'),
     on('fourthOfJuly', '[data-fx-yb]', 'background-color:rgba(214,40,40,var(--fx-yb-a,1))!important'),
     on('fourthOfJuly', '[data-fx-ybd]', 'border-color:#d62828!important'),
-    on('fourthOfJuly', '[data-fx-bt]', 'color:#4169e1!important'),
-    on('fourthOfJuly', '[data-fx-bb]', 'background-color:rgba(65,105,225,var(--fx-bb-a,1))!important'),
-    on('fourthOfJuly', '[data-fx-bbd]', 'border-color:#4169e1!important'),
+    on('fourthOfJuly', '[data-fx-bt]', 'color:#0a3161!important'),
+    on('fourthOfJuly', '[data-fx-bb]', 'background-color:rgba(10,49,97,var(--fx-bb-a,1))!important'),
+    on('fourthOfJuly', '[data-fx-bbd]', 'border-color:#0a3161!important'),
 
     /* Halloween: yellow -> orange, glow on the title only */
     on('halloween', '[data-fx-yt]', 'color:' + ORANGE + '!important'),
