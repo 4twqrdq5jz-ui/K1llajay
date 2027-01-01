@@ -790,3 +790,166 @@
   if (document.body) start();
   else document.addEventListener('DOMContentLoaded', start);
 })();
+
+/* Policy update notice for the Privacy Policy and the Terms & Conditions.
+   Each page's date ("Last updated: …" / "Effective date: …") is read from the page itself, so changing that
+   date is all it takes: every visitor then gets the notice once, on whichever page they open first.
+   GOT IT (or a READ link) on any page hides it on every page. New visitors are only told about updates
+   from the last RECENT_DAYS days; older ones are noted silently. Editor pages never show it. */
+(function () {
+  var DOCS = [
+    { id: 'privacy', name: 'Privacy Policy', read: 'READ PRIVACY', src: '/extras/privacy.html',
+      url: 'https://k1llajay.com/extras/privacy', page: /\/extras\/privacy(\.html)?$/ },
+    { id: 'terms', name: 'Terms & Conditions', read: 'READ TERMS', src: '/extras/terms.html',
+      url: 'https://k1llajay.com/extras/terms', page: /\/extras\/terms(\.html)?$/ }
+  ];
+  var SEEN_KEY = 'policy-notice-seen';          // { privacy: 'YYYY-MM-DD', terms: 'YYYY-MM-DD' }
+  var OLD_PRIVACY_KEY = 'privacy-notice-seen-2027-01';
+  var DATES_KEY = 'policy-notice-dates';        // this session's copy of each document's date
+  var RECENT_DAYS = 90;
+  var MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+
+  // "Last updated: January 2027" -> 2027-01-01, "Effective date: May 15, 2026" -> 2026-05-15
+  function findDate(text) {
+    var m = /(?:last updated|effective date)\s*:?\s*([a-z]+)\.?\s+(?:(\d{1,2}),?\s+)?(\d{4})/i.exec(text || '');
+    if (!m) return '';
+    var month = MONTHS.indexOf(m[1].slice(0, 3).toLowerCase());
+    if (month < 0) return '';
+    return m[3] + '-' + pad(month + 1) + '-' + pad(Number(m[2] || 1));
+  }
+
+  function readSeen() {
+    var seen = {};
+    try { seen = JSON.parse(localStorage.getItem(SEEN_KEY)) || {}; } catch (e) {}
+    // Visitors who dismissed the first (January 2027) privacy notice have seen that version.
+    try { if (!seen.privacy && localStorage.getItem(OLD_PRIVACY_KEY) === '1') seen.privacy = '2027-01-01'; } catch (e) {}
+    return seen;
+  }
+  function markSeen(dates) {
+    var seen = readSeen();
+    Object.keys(dates).forEach(function (id) { if (!seen[id] || seen[id] < dates[id]) seen[id] = dates[id]; });
+    try { localStorage.setItem(SEEN_KEY, JSON.stringify(seen)); } catch (e) {}
+  }
+
+  function loadDates() {
+    try {
+      var cached = JSON.parse(sessionStorage.getItem(DATES_KEY));
+      if (cached && typeof cached === 'object') return Promise.resolve(cached);
+    } catch (e) {}
+    return Promise.all(DOCS.map(function (doc) {
+      return fetch(doc.src, { cache: 'no-cache' })
+        .then(function (res) { return res.ok ? res.text() : ''; })
+        .then(function (html) { return findDate(html.replace(/<[^>]+>/g, ' ')); })
+        .catch(function () { return ''; });
+    })).then(function (list) {
+      var dates = {};
+      DOCS.forEach(function (doc, i) { if (list[i]) dates[doc.id] = list[i]; });
+      try { sessionStorage.setItem(DATES_KEY, JSON.stringify(dates)); } catch (e) {}
+      return dates;
+    });
+  }
+
+  function start() {
+    var path = location.pathname.toLowerCase();
+    if (path.indexOf('/editor/') !== -1) return;
+
+    // Opening a policy page counts as having seen that version of it.
+    DOCS.forEach(function (doc) {
+      if (!doc.page.test(path)) return;
+      var own = findDate(document.body.innerText || document.body.textContent);
+      if (own) { var d = {}; d[doc.id] = own; markSeen(d); }
+    });
+
+    loadDates().then(function (dates) {
+      var seen = readSeen();
+      var today = new Date();
+      var quiet = {};
+      var show = DOCS.filter(function (doc) {
+        var date = dates[doc.id];
+        if (!date || (seen[doc.id] && seen[doc.id] >= date)) return false;
+        var age = (today - new Date(date + 'T00:00:00')) / 86400000;
+        if (!seen[doc.id] && age > RECENT_DAYS) { quiet[doc.id] = date; return false; }
+        return true;
+      });
+      if (Object.keys(quiet).length) markSeen(quiet);
+      if (show.length) setTimeout(function () { render(show, dates); }, 800);
+    });
+  }
+
+  function render(docs, dates) {
+    var shown = {};
+    docs.forEach(function (doc) { shown[doc.id] = dates[doc.id]; });
+    function stillUnseen() {
+      var seen = readSeen();
+      return docs.some(function (doc) { return !seen[doc.id] || seen[doc.id] < shown[doc.id]; });
+    }
+    if (!stillUnseen()) return;
+
+    var style = document.createElement('style');
+    style.textContent =
+      '.policy-notice{position:fixed;inset:0;z-index:2147483646;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(0,0,0,0.6);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);opacity:0;transition:opacity .25s ease}' +
+      '.policy-notice.show{opacity:1}' +
+      '.policy-box{background:#071123;color:#ffe600;border:1px solid rgba(255,230,0,0.4);border-radius:20px;padding:28px 24px;max-width:400px;width:100%;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,0.6);font-family:inherit}' +
+      '.policy-box h2{font-family:inherit;font-size:26px;letter-spacing:2px;margin:0 0 10px;color:#ffe600}' +
+      '.policy-box p{font-size:14px;line-height:1.5;opacity:0.9;margin:0 0 20px;color:#ffe600}' +
+      '.policy-actions{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}' +
+      '.policy-actions a,.policy-actions button{font-family:inherit;font-size:13px;letter-spacing:1px;padding:10px 18px;border-radius:24px;cursor:pointer;text-decoration:none;border:2px solid #ffe600;line-height:1.2}' +
+      '.policy-actions a{background:transparent;color:#ffe600}' +
+      '.policy-actions button{background:#ffe600;color:#000}';
+    document.head.appendChild(style);
+
+    var notice = document.createElement('div');
+    notice.className = 'policy-notice';
+    notice.setAttribute('role', 'dialog');
+    notice.setAttribute('aria-modal', 'true');
+    notice.setAttribute('aria-labelledby', 'policyNoticeTitle');
+    var box = document.createElement('div');
+    box.className = 'policy-box';
+    var title = document.createElement('h2');
+    title.id = 'policyNoticeTitle';
+    title.textContent = docs.length > 1 ? 'POLICIES UPDATED' : docs[0].name.toUpperCase() + ' UPDATED';
+    var text = document.createElement('p');
+    text.textContent = 'We have updated our ' + docs.map(function (doc) { return doc.name; }).join(' and ') +
+      ". Take a look to see what's changed.";
+    var actions = document.createElement('div');
+    actions.className = 'policy-actions';
+    docs.forEach(function (doc) {
+      var link = document.createElement('a');
+      link.href = doc.url;
+      link.textContent = doc.read;
+      link.addEventListener('click', function () { markSeen(shown); });
+      actions.appendChild(link);
+    });
+    var closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.textContent = 'GOT IT';
+    actions.appendChild(closeBtn);
+    box.append(title, text, actions);
+    notice.appendChild(box);
+
+    function hide() {
+      markSeen(shown);
+      notice.classList.remove('show');
+      document.removeEventListener('keydown', onKey);
+      window.removeEventListener('storage', onStorage);
+      setTimeout(function () { if (notice.parentNode) notice.parentNode.removeChild(notice); }, 250);
+    }
+    function onKey(e) { if (e.key === 'Escape') hide(); }
+    // Dismissed in another open tab: close here too.
+    function onStorage(e) { if (e.key === SEEN_KEY && !stillUnseen()) hide(); }
+
+    closeBtn.addEventListener('click', hide);
+    notice.addEventListener('click', function (e) { if (e.target === notice) hide(); });
+    document.addEventListener('keydown', onKey);
+    window.addEventListener('storage', onStorage);
+
+    document.body.appendChild(notice);
+    requestAnimationFrame(function () { notice.classList.add('show'); });
+    closeBtn.focus();
+  }
+
+  if (document.body) start();
+  else document.addEventListener('DOMContentLoaded', start);
+})();

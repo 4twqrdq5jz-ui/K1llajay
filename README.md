@@ -307,7 +307,7 @@ The banner appears on all pages and is optimized for both desktop and mobile vie
 
 ## 📄 License
 
-Copyright © 2026 JAE LAURENT. All rights reserved.
+Copyright © 2027 LAURENT.ICON. All rights reserved.
 
 ---
 
