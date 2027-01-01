@@ -783,21 +783,24 @@
       });
       const fills = [];
       entries.forEach((e, i) => {
-        const src = sources.get(normTitle(e.title));
-        if (!src) return;
         const fields = [];
-        if (!e.upc && src.upc) fields.push(['upc', src.upc]);
-        if (!e.isrc && src.isrc) fields.push(['isrc', src.isrc]);
-        const hasList = [e.tracklist, e.tracksArray, e.trackList].some(l => Array.isArray(l) && l.length);
-        if (!hasList && src.tracklist && src.tracklist.length) fields.push(['tracklist', src.tracklist]);
+        const fix = (window.MOOSYC_UPC_FIXES || []).find(f => normTitle(f.title) === normTitle(e.title) && f.from === e.upc);
+        if (fix) fields.push(['upc', fix.to, `UPC ${fix.from} → ${fix.to}`]);
+        const src = sources.get(normTitle(e.title));
+        if (src) {
+          if (!e.upc && src.upc) fields.push(['upc', src.upc]);
+          if (!e.isrc && src.isrc) fields.push(['isrc', src.isrc]);
+          const hasList = [e.tracklist, e.tracksArray, e.trackList].some(l => Array.isArray(l) && l.length);
+          if (!hasList && src.tracklist && src.tracklist.length) fields.push(['tracklist', src.tracklist]);
+        }
         if (fields.length) fills.push({ key: keys[i], title: e.title, fields });
       });
 
-      if (!toAdd.length && !fills.length) return alert('Everything from MOOSYC is already in the catalog, with nothing missing.');
+      if (!toAdd.length && !fills.length) return alert('Everything from MOOSYC is already in the catalog and matches.');
       const lines = [];
       if (toAdd.length) lines.push(`Add ${toAdd.length} release(s):`, ...toAdd.map(r => '• ' + r.title), '');
-      if (fills.length) lines.push(`Fill missing details on ${fills.length} release(s):`,
-        ...fills.map(f => `• ${f.title}: ${f.fields.map(([name, v]) => name === 'tracklist' ? `tracklist (${v.length} ISRCs)` : name.toUpperCase()).join(', ')}`));
+      if (fills.length) lines.push(`Update details on ${fills.length} release(s):`,
+        ...fills.map(f => `• ${f.title}: ${f.fields.map(([name, v, label]) => label || (name === 'tracklist' ? `tracklist (${v.length} ISRCs)` : name.toUpperCase())).join(', ')}`));
       if (!confirm(`From MOOSYC:\n\n${lines.join('\n')}`)) return;
       btn.disabled = true;
       btn.textContent = 'Importing...';
@@ -805,7 +808,7 @@
       toAdd.forEach(r => { updates[dbRef.push().key] = r; });
       fills.forEach(f => f.fields.forEach(([name, v]) => { updates[`${f.key}/${name}`] = v; }));
       dbRef.update(updates).then(() => {
-        alert(`Added ${toAdd.length} release(s) and filled missing details on ${fills.length} from MOOSYC.`);
+        alert(`Added ${toAdd.length} release(s) and updated details on ${fills.length} from MOOSYC.`);
       }).catch(err => {
         alert('Import failed: ' + err.message);
       }).finally(() => {

@@ -334,3 +334,10 @@ window.MOOSYC_FILLS = [
     ]
   }
 ];
+
+/* UPCs in the catalog that don't match MOOSYC (checked 2027-01-01). The "Import from MOOSYC" button replaces
+   each one only while the catalog still holds the old value, so a later manual change is left alone. */
+window.MOOSYC_UPC_FIXES = [
+  { "title": "COCAINE", "from": "199092164444", "to": "199092164445" },
+  { "title": "SOS", "from": "823000015344", "to": "8721639188502" }
+];
