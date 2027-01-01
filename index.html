@@ -17,16 +17,6 @@ a:hover, a:focus{text-decoration:none}
 .menu-btn{position:fixed;left:calc(18px + env(safe-area-inset-left, 0px));top:calc(18px + env(safe-area-inset-top, 0px));width:44px;height:36px;padding:8px;display:flex!important;flex-direction:column;justify-content:space-between;z-index:999;background:rgba(0,0,0,0.35);border:1px solid rgba(255,230,0,0.5);border-radius:12px;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,0.35);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);background-clip:padding-box}
 .menu-btn span{display:block;width:100%;height:4px;background:#ffe600;border-radius:999px}
 .menu-btn:focus{outline:2px solid rgba(255,230,0,0.35)}
-.compact-topbar{position:fixed;top:0;left:0;right:0;height:calc(76px + env(safe-area-inset-top, 0px));padding:env(safe-area-inset-top, 0px) 24px 0;display:flex!important;align-items:center;justify-content:center;background:#000 var(--img, none) center/cover no-repeat;border-bottom:1px solid rgba(255,255,255,0.08);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);z-index:30;transform:translateY(-110%);opacity:0;pointer-events:none;transition:transform .3s ease, opacity .3s ease;will-change:transform,opacity}
-.compact-topbar .compact-menu-btn{position:absolute;left:24px;top:auto;bottom:20px;transform:none}
-.compact-topbar-title{font-size:22px;font-weight:800;letter-spacing:2px;color:#ffe600;text-align:center;white-space:nowrap;font-family:'altfont';text-transform:uppercase}
-body.header-compact .compact-topbar{transform:translateY(0);opacity:1;pointer-events:auto}
-/* Only one menu button at a time: hide the floating one while the top bar (with its own button) is showing */
-body.header-compact .header-hero .menu-btn{display:none !important}
-/* Top bar is mobile-only */
-@media(min-width:901px){.compact-topbar{display:none !important}}
-/* Hero fades under the compact bar instead of collapsing (collapsing made the page jump while scrolling) */
-body.header-compact .header-hero .container,body.header-compact .header-hero .hero-overlay,body.header-compact .header-hero .hero-bg{opacity:0;pointer-events:none}
 /* Sidebar */
 .sidebar{position:fixed;left:0;top:0;width:280px;max-width:85vw;height:100%;background:#071123;color:#ffe600;padding:calc(24px + env(safe-area-inset-top, 0px)) 24px 24px;box-shadow:2px 0 18px rgba(0,0,0,0.6);transition:transform .28s ease, opacity .28s ease, visibility .28s ease;z-index:2147483647;overflow:auto;display:flex;flex-direction:column;transform:translateX(-100%);opacity:0;visibility:hidden;pointer-events:none}
 .sidebar.open{transform:translateX(0);opacity:1;visibility:visible;pointer-events:auto}
@@ -119,15 +109,6 @@ body.menu-open .menu-btn{display:none !important}
 </style>
 </head>
 <body>
-
-<div class="compact-topbar" id="compactTopbar">
-  <button class="menu-btn compact-menu-btn" aria-label="Open menu">
-    <span></span>
-    <span></span>
-    <span></span>
-  </button>
-  <div class="compact-topbar-title">JAE LAURENT</div>
-</div>
 
 <aside class="sidebar" id="siteSidebar" aria-hidden="true">
   <button class="close" aria-label="Close menu">×</button>
@@ -253,30 +234,6 @@ body.menu-open .menu-btn{display:none !important}
 
     document.addEventListener('keydown', function(e){ if(e.key==='Escape') closeMenu(); });
 
-    const mobileQuery = window.matchMedia('(max-width:900px)');
-    let lastScrollTop = window.scrollY || window.pageYOffset;
-    function updateCompactHeader(){
-      if (!mobileQuery.matches) {
-        document.body.classList.remove('header-compact');
-        lastScrollTop = window.scrollY || window.pageYOffset;
-        return;
-      }
-      const currentScroll = window.scrollY || window.pageYOffset;
-      const scrollingUp = currentScroll < lastScrollTop - 8;
-      const scrollingDown = currentScroll > lastScrollTop + 8;
-      if (currentScroll <= 60 || scrollingDown) {
-        document.body.classList.remove('header-compact');
-      } else if (scrollingUp) {
-        document.body.classList.add('header-compact');
-      }
-      lastScrollTop = currentScroll;
-    }
-
-    window.addEventListener('scroll', function(){
-      window.requestAnimationFrame(updateCompactHeader);
-    }, {passive:true});
-    mobileQuery.addEventListener('change', updateCompactHeader);
-    updateCompactHeader();
   })();
 </script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
@@ -324,7 +281,6 @@ body.menu-open .menu-btn{display:none !important}
       const images = data.imageData || {};
       if (images.heroBackground) {
         document.querySelector('.hero-bg').style.setProperty('--img', `url("${images.heroBackground}")`);
-        document.getElementById('compactTopbar').style.setProperty('--img', `url("${images.heroBackground}")`);
       }
       if (images.tileOne && tiles[0]) tiles[0].style.backgroundImage = `url("${images.tileOne}")`;
       if (images.tileTwo && tiles[1]) tiles[1].style.backgroundImage = `url("${images.tileTwo}")`;
