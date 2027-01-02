@@ -180,6 +180,8 @@ body.menu-open .menu-btn { visibility: hidden; }
 .event-card.type-collaboration { border-left: 6px solid #C7B3E5; }
 .event-card.type-release { border-left: 6px solid #F38181; }
 .event-card.type-other { border-left: 6px solid #90E0EF; }
+.event-card.type-holiday { border-left: 6px solid #7BE495; }
+.event-tag { display: inline-block; font-size: 10px; letter-spacing: 1.5px; color: #7BE495; border: 1px solid rgba(123, 228, 149, 0.5); border-radius: 999px; padding: 2px 8px; margin-left: 8px; vertical-align: middle; }
 
 .event-date { font-size: 12px; letter-spacing: 1.5px; margin-bottom: 6px; color: rgba(255, 230, 0, 0.7); }
 .event-title { font-size: 18px; letter-spacing: 1px; color: #ffe600; margin-bottom: 8px; line-height: 1.3; overflow-wrap: break-word; }
@@ -303,6 +305,7 @@ body.menu-open .menu-btn { visibility: hidden; }
 .previous-event-card.type-collaboration { border-left: 3px solid #C7B3E5; }
 .previous-event-card.type-release { border-left: 3px solid #F38181; }
 .previous-event-card.type-other { border-left: 3px solid #90E0EF; }
+.previous-event-card.type-holiday { border-left: 3px solid #7BE495; }
 .previous-event-date { font-size: 11px; letter-spacing: 1px; margin-bottom: 4px; color: rgba(255, 230, 0, 0.7); }
 .previous-event-name { font-size: 14px; color: #ffe600; overflow-wrap: break-word; }
 .list-empty { opacity: 0.6; font-size: 12px; line-height: 1.5; color: #ffe600; }
@@ -420,6 +423,7 @@ body.menu-open .menu-btn { visibility: hidden; }
     © 2027 LAURENT.ICON • <a href="https://k1llajay.com/extras/terms">Terms</a> • <a href="https://k1llajay.com/extras/privacy">Privacy</a> <a href="https://k1llajay.com/editor/editor-home" style="color:#000000">___</a>
   </footer>
 
+  <script src="/holidays.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-database-compat.js"></script>
   <script>
@@ -446,8 +450,21 @@ const getTodayStart = () => { const n = new Date(); return new Date(n.getFullYea
 let displayMonth = getTodayStart().getMonth();
 let displayYear = getTodayStart().getFullYear();
 
-let rawEvents = [];   // every event from Firebase
+let rawEvents = [];   // every event from Firebase, plus the holidays
 let allEvents = {};   // grouped by YYYY-MM-DD
+
+// Holidays come from /holidays.js, not Firebase, so they can't be edited. Firebase events are listed first on a shared day.
+const holidayEvents = window.SiteHolidays
+  ? window.SiteHolidays.between(new Date(MIN_YEAR, MIN_MONTH, 1), new Date(MAX_YEAR, MAX_MONTH + 1, 0))
+  : [];
+function setEvents(fromFirebase) {
+  rawEvents = fromFirebase.concat(holidayEvents);
+  allEvents = {};
+  rawEvents.forEach(e => {
+    const k = normalizeDate(e.date);
+    (allEvents[k] = allEvents[k] || []).push(e);
+  });
+}
 let loaded = false;
 
 function normalizeDate(rawDate) {
@@ -468,11 +485,11 @@ const dateKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2
 
 function getEventTypeClass(event) {
   const t = String(event.type || '').toLowerCase();
-  return t === 'collaboration' ? 'type-collaboration' : t === 'release' ? 'type-release' : 'type-other';
+  return t === 'collaboration' ? 'type-collaboration' : t === 'release' ? 'type-release' : t === 'holiday' ? 'type-holiday' : 'type-other';
 }
 function getEventTypeColor(event) {
   const t = String(event.type || '').toLowerCase();
-  return t === 'collaboration' ? '#C7B3E5' : t === 'release' ? '#F38181' : '#90E0EF';
+  return t === 'collaboration' ? '#C7B3E5' : t === 'release' ? '#F38181' : t === 'holiday' ? '#7BE495' : '#90E0EF';
 }
 function groupEventsByTitle(events) {
   const map = new Map();
@@ -598,7 +615,9 @@ function renderUpcoming() {
   }
   upcoming.forEach(event => {
     const card = el('div', `event-card ${getEventTypeClass(event)}`);
-    card.append(el('div', 'event-date', event.date || 'TBA'), el('div', 'event-title', event.title || 'Event'));
+    const title = el('div', 'event-title', event.title || 'Event');
+    if (event.holiday) title.appendChild(el('span', 'event-tag', 'HOLIDAY'));
+    card.append(el('div', 'event-date', event.date || 'TBA'), title);
     if (String(event.type).toLowerCase() !== 'release' && event.description) {
       card.appendChild(el('div', 'event-description', event.description));
     }
@@ -607,16 +626,12 @@ function renderUpcoming() {
 }
 
 /* ---------- One live Firebase listener feeds everything ---------- */
-generateCalendar(); // draws the empty grid right away; event markers appear once data loads
+setEvents([]);
+generateCalendar(); // draws the grid with holidays right away; Firebase event markers appear once data loads
 
 db.ref('events').on('value', snap => {
   const data = snap.val() || {};
-  rawEvents = Object.values(data).filter(e => e && e.date);
-  allEvents = {};
-  rawEvents.forEach(e => {
-    const k = normalizeDate(e.date);
-    (allEvents[k] = allEvents[k] || []).push(e);
-  });
+  setEvents(Object.values(data).filter(e => e && e.date && !e.holiday));
   loaded = true;
   generateCalendar();
   renderSidebarForDisplayedMonth();

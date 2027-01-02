@@ -306,6 +306,17 @@
     .entry.type-other {
       border-left-color: #90E0EF;
     }
+    .entry.type-holiday {
+      border-left-color: #7BE495;
+      opacity: 0.85;
+    }
+    .entry .locked-note {
+      margin-top: 10px;
+      font-size: 11px;
+      letter-spacing: 1px;
+      color: #7BE495;
+      opacity: 1;
+    }
     .entry h2 { font-size: 16px; margin: 0 0 8px 0; }
     .entry p { font-size: 12px; opacity: 0.8; margin: 3px 0; }
     .edit-delete-btn {
@@ -447,6 +458,7 @@
     <div id="eventsDatabase"></div>
   </div>
 
+  <script src="../holidays.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
   <script>
@@ -486,7 +498,8 @@
       const eventType = (event.type || "").toLowerCase();
       const typeMap = {
         'collaboration': 'type-collaboration',
-        'release': 'type-release'
+        'release': 'type-release',
+        'holiday': 'type-holiday'
       };
       return typeMap[eventType] || 'type-other';
     }
@@ -497,10 +510,13 @@
       
       const today = new Date();
       today.setHours(0, 0, 0, 0); // midnight, so events dated today stay upcoming
+      // Holidays for the next 12 months come from ../holidays.js; they are shown locked, never saved to Firebase.
+      const yearAhead = new Date(today.getFullYear() + 1, today.getMonth(), today.getDate() - 1);
+      const holidays = window.SiteHolidays ? window.SiteHolidays.between(today, yearAhead) : [];
       const upcoming = entries.filter((e, i) => {
         const eDate = new Date(e.date + 'T00:00:00');
         return eDate >= today;
-      });
+      }).concat(holidays);
       
       const past = entries.filter((e, i) => {
         const eDate = new Date(e.date + 'T00:00:00');
@@ -529,6 +545,15 @@
         `;
         
         upcomingToShow.forEach((e, i) => {
+          if (e.holiday) {
+            container.innerHTML += `
+            <div class="entry type-holiday">
+              <h2>${e.title}</h2>
+              <p>DATE: ${formatDateMMDDYYYY(e.date)}</p>
+              <p class="locked-note">🔒 HOLIDAY · ADDED AUTOMATICALLY, CAN'T BE EDITED</p>
+            </div>`;
+            return;
+          }
           const actualIndex = entries.indexOf(e);
           container.innerHTML += `
             <div class="entry ${getEventTypeClass(e)}">
