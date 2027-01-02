@@ -61,6 +61,8 @@ body.menu-open .menu-btn{display:none !important}
 .home-event{padding:10px 12px;border-radius:10px;background:rgba(255,230,0,0.05);border-left:4px solid #90E0EF}
 .home-event.type-collaboration{border-left-color:#C7B3E5}
 .home-event.type-release{border-left-color:#F38181}
+.home-event.type-holiday{border-left-color:#7BE495}
+.home-event-tag{display:inline-block;font-size:9px;letter-spacing:1.5px;color:#7BE495;border:1px solid rgba(123,228,149,0.5);border-radius:999px;padding:1px 6px;margin-left:6px;vertical-align:middle}
 .home-event-date{font-size:11px;letter-spacing:1px;opacity:0.7;margin-bottom:4px}
 .home-event-title{font-size:15px;line-height:1.3;overflow-wrap:anywhere}
 .home-events-all{align-self:flex-start;font-size:12px;padding:6px 12px;border:1px solid rgba(255,230,0,0.4);border-radius:999px}
@@ -228,6 +230,7 @@ body.menu-open .menu-btn{display:none !important}
 
   })();
 </script>
+<script src="holidays.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
 <script>
@@ -278,15 +281,18 @@ body.menu-open .menu-btn{display:none !important}
       if (images.tileTwo && tiles[1]) tiles[1].style.backgroundImage = `url("${images.tileTwo}")`;
     }
 
-    // Upcoming events card: same data as the events page, next 4 from today on.
+    // Upcoming events card: same data as the events page (Firebase events plus the built-in holidays), next 4 from today on.
     const EVENTS_SHOWN = 4;
     function renderEvents(data) {
       const box = document.getElementById('homeEvents');
       if (!box) return;
       const today = new Date(); today.setHours(0, 0, 0, 0);
       const toDate = (v) => { const [y, m, d] = String(v || '').split('-').map(Number); return (y && m && d) ? new Date(y, m - 1, d) : null; };
+      const yearAhead = new Date(today.getFullYear() + 1, today.getMonth(), today.getDate());
+      const holidays = window.SiteHolidays ? window.SiteHolidays.between(today, yearAhead) : [];
       const seen = new Set();
-      const upcoming = Object.values(data || {})
+      // Firebase events first, so on a shared day they come before the holiday.
+      const upcoming = Object.values(data || {}).filter((e) => e && !e.holiday).concat(holidays)
         .map((e) => ({ e, d: e && toDate(e.date) }))
         .filter(({ d }) => d && d >= today)
         .sort((a, b) => a.d - b.d)
@@ -302,13 +308,19 @@ body.menu-open .menu-btn{display:none !important}
       upcoming.forEach(({ e, d }) => {
         const type = String(e.type || '').toLowerCase();
         const item = document.createElement('div');
-        item.className = 'home-event type-' + (type === 'collaboration' || type === 'release' ? type : 'other');
+        item.className = 'home-event type-' + (type === 'collaboration' || type === 'release' || type === 'holiday' ? type : 'other');
         const date = document.createElement('div');
         date.className = 'home-event-date';
         date.textContent = d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
         const title = document.createElement('div');
         title.className = 'home-event-title';
         title.textContent = e.title || 'Event';
+        if (e.holiday) {
+          const tag = document.createElement('span');
+          tag.className = 'home-event-tag';
+          tag.textContent = 'HOLIDAY';
+          title.appendChild(tag);
+        }
         item.append(date, title);
         box.appendChild(item);
       });
